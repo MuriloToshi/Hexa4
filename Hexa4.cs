@@ -1,0 +1,528 @@
+﻿// Hexa4 — interface para o Mupen64Plus (Windows, .NET Framework 4)
+using System;
+using System.Collections.Generic;
+using System.ComponentModel;
+using System.Diagnostics;
+using System.Drawing;
+using System.Drawing.Drawing2D;
+using System.IO;
+using System.IO.Compression;
+using System.Linq;
+using System.Text;
+using System.Windows.Forms;
+
+class Game
+{
+    public string Path, Code = "—", Region = "—";
+    public long Size, Seconds, Last;
+    public bool Fav;
+}
+
+class Dark : ToolStripProfessionalRenderer
+{
+    public static readonly Color Bg = Color.FromArgb(32, 34, 37), Alt = Color.FromArgb(40, 42, 46), Hi = Color.FromArgb(70, 100, 190), Fg = Color.FromArgb(230, 230, 230);
+    public static readonly Brush Cut = new SolidBrush(Bg);
+    static void Paint(ToolStripItemRenderEventArgs e) { using (var b = new SolidBrush(e.Item.Selected && e.Item.Enabled ? Hi : Bg)) e.Graphics.FillRectangle(b, new Rectangle(Point.Empty, e.Item.Size)); }
+    protected override void OnRenderToolStripBackground(ToolStripRenderEventArgs e) { e.Graphics.Clear(Bg); }
+    protected override void OnRenderToolStripBorder(ToolStripRenderEventArgs e) { }
+    protected override void OnRenderImageMargin(ToolStripRenderEventArgs e) { }
+    protected override void OnRenderMenuItemBackground(ToolStripItemRenderEventArgs e) { Paint(e); }
+    protected override void OnRenderButtonBackground(ToolStripItemRenderEventArgs e) { Paint(e); }
+    protected override void OnRenderItemText(ToolStripItemTextRenderEventArgs e) { e.TextColor = e.Item.Enabled ? Fg : Color.Gray; base.OnRenderItemText(e); }
+}
+
+class App : Form
+{
+    readonly string baseDir, dataDir, engineDir;
+    readonly List<Game> games = new List<Game>();
+    readonly DataGridView grid = new DataGridView();
+    readonly ToolStripTextBox search = new ToolStripTextBox();
+    readonly ToolStripStatusLabel status = new ToolStripStatusLabel();
+    ToolStripButton playButton, stopButton;
+    Process engine;
+
+    // preferências
+    string resolution = "1280x960", video = "glide64mk2";
+    bool fullscreen = true, smooth = true, vsync = true, fps;
+    int aspect;
+    static readonly string[] Aspects = { "4:3 (original)", "16:9 (panorâmico)", "Esticar" };
+    readonly List<string> missing = new List<string>();
+    Game playing;
+    DateTime playStart;
+
+    static readonly string[] Ext = { ".z64", ".n64", ".v64", ".zip" };
+
+    App()
+    {
+        baseDir = AppDomain.CurrentDomain.BaseDirectory.TrimEnd('\\', '/');
+        dataDir = Path.Combine(baseDir, "dados");
+        engineDir = Path.Combine(baseDir, "motor");
+        Directory.CreateDirectory(Path.Combine(dataDir, "saves"));
+        LoadSettings();
+
+        Text = "Hexa4";
+        var appIcon = System.Drawing.Icon.ExtractAssociatedIcon(Application.ExecutablePath);
+        ((Form)this).Icon = appIcon;
+        Size = new Size(960, 620);
+        MinimumSize = new Size(640, 400);
+        StartPosition = FormStartPosition.CenterScreen;
+        Font = new Font("Segoe UI", 9.5f);
+        AllowDrop = true;
+        KeyPreview = true;
+
+        // lista
+        grid.Dock = DockStyle.Fill;
+        grid.ReadOnly = true;
+        grid.AllowUserToAddRows = false;
+        grid.AllowUserToResizeRows = false;
+        grid.RowHeadersVisible = false;
+        grid.MultiSelect = false;
+        grid.SelectionMode = DataGridViewSelectionMode.FullRowSelect;
+        grid.BackgroundColor = Dark.Bg;
+        grid.DefaultCellStyle.BackColor = Dark.Bg;
+        grid.DefaultCellStyle.ForeColor = Dark.Fg;
+        grid.DefaultCellStyle.SelectionBackColor = Dark.Hi;
+        grid.EnableHeadersVisualStyles = false;
+        grid.ColumnHeadersBorderStyle = DataGridViewHeaderBorderStyle.None;
+        grid.ColumnHeadersDefaultCellStyle.BackColor = Dark.Alt;
+        grid.ColumnHeadersDefaultCellStyle.ForeColor = Dark.Fg;
+        grid.BorderStyle = BorderStyle.None;
+        grid.CellBorderStyle = DataGridViewCellBorderStyle.None;
+        grid.AlternatingRowsDefaultCellStyle.BackColor = Dark.Alt;
+        grid.RowTemplate.Height = 30;
+        grid.ColumnHeadersHeight = 30;
+        grid.ColumnHeadersHeightSizeMode = DataGridViewColumnHeadersHeightSizeMode.DisableResizing;
+        grid.Columns.Add("title", "Título");
+        grid.Columns.Add("code", "Código");
+        grid.Columns.Add("region", "Região");
+        grid.Columns.Add("size", "Tamanho");
+        grid.Columns[0].AutoSizeMode = DataGridViewAutoSizeColumnMode.Fill;
+        grid.Columns[1].Width = 90;
+        grid.Columns[2].Width = 90;
+        grid.Columns[3].Width = 100;
+        grid.Columns[3].ValueType = typeof(double);
+        grid.Columns[3].DefaultCellStyle.Format = "0.0' MB'";
+        grid.Columns.Add("played", "Jogado");
+        grid.Columns.Add("last", "Último");
+        grid.Columns[4].Width = 80;
+        grid.Columns[4].ValueType = typeof(double);
+        grid.Columns[4].DefaultCellStyle.Format = "0.0' h'";
+        grid.Columns[5].Width = 100;
+        grid.Columns[5].ValueType = typeof(DateTime);
+        grid.Columns[5].DefaultCellStyle.Format = "d";
+        var context = new ContextMenuStrip();
+        context.Items.AddRange(new ToolStripItem[] { Item("Jogar", Play), Item("Favoritar / desfavoritar", ToggleFav), Item("Mostrar na pasta", ShowInFolder), Item("Remover da lista", RemoveSelected) });
+        grid.ContextMenuStrip = context;
+        grid.CellMouseDown += (s, e) => { if (e.Button == MouseButtons.Right && e.RowIndex >= 0) grid.CurrentCell = grid.Rows[e.RowIndex].Cells[0]; };
+        grid.CellDoubleClick += (s, e) => { if (e.RowIndex >= 0) Play(); };
+        grid.KeyDown += (s, e) =>
+        {
+            if (e.KeyCode == Keys.Enter) { e.Handled = true; Play(); }
+            if (e.KeyCode == Keys.Delete) RemoveSelected();
+        };
+        Controls.Add(grid);
+
+        // barra de ícones
+        var bar = new ToolStrip { GripStyle = ToolStripGripStyle.Hidden, ImageScalingSize = new Size(32, 32), Padding = new Padding(6, 4, 6, 4) };
+        bar.Items.Add(Tool("Abrir", "open", OpenFiles));
+        playButton = Tool("Jogar", "play", Play);
+        stopButton = Tool("Parar", "stop", Stop);
+        bar.Items.Add(playButton);
+        bar.Items.Add(stopButton);
+        bar.Items.Add(new ToolStripSeparator());
+        bar.Items.Add(Tool("Gráficos", "gfx", GraphicsDialog));
+        bar.Items.Add(Tool("Controles", "pad", ControlsDialog));
+        search.Alignment = ToolStripItemAlignment.Right;
+        search.BorderStyle = BorderStyle.FixedSingle;
+        search.AutoSize = false;
+        search.Width = 180;
+        search.ToolTipText = "Buscar jogo";
+        search.TextChanged += (s, e) => Fill();
+        search.BackColor = Dark.Alt;
+        search.ForeColor = Dark.Fg;
+        search.KeyDown += (s, e) => { if (e.KeyCode == Keys.Enter && grid.Rows.Count > 0) { e.SuppressKeyPress = true; Play(); } };
+        bar.Items.Add(search);
+        bar.Items.Add(new ToolStripLabel("Buscar:") { Alignment = ToolStripItemAlignment.Right });
+        Controls.Add(bar);
+
+        // menus
+        var menu = new MenuStrip();
+        menu.Items.Add(Menu("&Arquivo",
+            Item("Abrir jogo…", OpenFiles, Keys.Control | Keys.O),
+            Item("Adicionar pasta…", OpenFolder),
+            Item("Favoritar / desfavoritar", ToggleFav, Keys.Control | Keys.D),
+            Item("Remover da lista", RemoveSelected),
+            Item("Abrir pasta de saves", () => Process.Start(Path.Combine(dataDir, "saves"))),
+            Item("Sair", Close)));
+        menu.Items.Add(Menu("&Emulação", Item("Jogar", Play), Item("Parar", Stop)));
+        menu.Items.Add(Menu("&Opções", Item("Gráficos…", GraphicsDialog), Item("Controles…", ControlsDialog)));
+        menu.Items.Add(Menu("Aj&uda", Item("Sobre", () => MessageBox.Show(this,
+            "Hexa4 — emulador de Nintendo 64\nMotor: Mupen64Plus (GPL). Licenças na pasta motor\\doc.\n\nO Hexa4 é apenas um emulador: não fornece ROMs nem jogos.\nUse cópias que você tem o direito de usar.\nProjeto sem vínculo com a Nintendo.", "Sobre"))));
+        MainMenuStrip = menu;
+        Controls.Add(menu);
+
+        var statusBar = new StatusStrip();
+        statusBar.Items.Add(status);
+        Controls.Add(statusBar);
+
+        DragEnter += (s, e) => { if (e.Data.GetDataPresent(DataFormats.FileDrop)) e.Effect = DragDropEffects.Copy; };
+        DragDrop += (s, e) =>
+        {
+            foreach (var p in (string[])e.Data.GetData(DataFormats.FileDrop))
+                if (Directory.Exists(p)) AddFolder(p); else Add(p);
+            SaveLibrary(); Fill();
+        };
+        FormClosing += (s, e) => { Stop(); CheckEngine(); };
+
+        var timer = new Timer { Interval = 500 };
+        timer.Tick += (s, e) => CheckEngine();
+        timer.Start();
+
+        LoadLibrary();
+        Fill();
+    }
+
+    /* ---------- menus e ícones ---------- */
+    static ToolStripMenuItem Menu(string text, params ToolStripItem[] items)
+    {
+        var m = new ToolStripMenuItem(text);
+        m.DropDownItems.AddRange(items);
+        return m;
+    }
+    static ToolStripMenuItem Item(string text, Action act, Keys keys = Keys.None)
+    {
+        var i = new ToolStripMenuItem(text, null, (s, e) => act());
+        if (keys != Keys.None) i.ShortcutKeys = keys;
+        return i;
+    }
+    static ToolStripButton Tool(string text, string icon, Action act)
+    {
+        var b = new ToolStripButton(text, Glyph(icon), (s, e) => act());
+        b.TextImageRelation = TextImageRelation.ImageAboveText;
+        b.AutoSize = false;
+        b.Size = new Size(76, 58);
+        return b;
+    }
+    static Bitmap Glyph(string name)
+    {
+        var bmp = new Bitmap(32, 32);
+        using (var g = Graphics.FromImage(bmp))
+        using (var f = new SolidBrush(Dark.Fg))
+        using (var p = new Pen(f, 3))
+        {
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            if (name == "open") { g.FillRectangle(f, 3, 7, 12, 5); g.FillRectangle(f, 3, 10, 26, 17); g.FillEllipse(Dark.Cut, 11, 13, 10, 10); g.FillEllipse(f, 14, 16, 4, 4); }
+            if (name == "play") g.FillPolygon(f, new[] { new Point(8, 5), new Point(27, 16), new Point(8, 27) });
+            if (name == "stop") g.FillRectangle(f, 7, 7, 18, 18);
+            if (name == "gfx") { g.DrawRectangle(p, 4, 5, 24, 17); g.FillRectangle(f, 14, 22, 4, 4); g.FillRectangle(f, 9, 26, 14, 3); }
+            if (name == "pad")
+            {
+                g.FillEllipse(f, 1, 9, 17, 17); g.FillEllipse(f, 14, 9, 17, 17); g.FillRectangle(f, 9, 9, 14, 12);
+                g.FillRectangle(Dark.Cut, 6, 16, 8, 2); g.FillRectangle(Dark.Cut, 9, 13, 2, 8);
+                g.FillEllipse(Dark.Cut, 20, 13, 3, 3); g.FillEllipse(Dark.Cut, 23, 17, 3, 3);
+            }
+        }
+        return bmp;
+    }
+
+    /* ---------- biblioteca ---------- */
+    static ZipArchiveEntry RomEntry(ZipArchive z)
+    {
+        return z.Entries.FirstOrDefault(e => Ext.Take(3).Contains(Path.GetExtension(e.Name).ToLowerInvariant()));
+    }
+    static bool ReadHeader(Stream s, byte[] b)
+    {
+        int n = 0, r;
+        while (n < b.Length && (r = s.Read(b, n, b.Length - n)) > 0) n += r;
+        return n == b.Length;
+    }
+    static Game Read(string path)
+    {
+        var game = new Game { Path = path, Size = new FileInfo(path).Length };
+        var b = new byte[64];
+        if (path.EndsWith(".zip", StringComparison.OrdinalIgnoreCase))
+        {
+            using (var z = ZipFile.OpenRead(path))
+            {
+                var entry = RomEntry(z);
+                if (entry == null) throw new InvalidDataException("O .zip não contém um jogo de N64.");
+                using (var s = entry.Open()) if (!ReadHeader(s, b)) return game;
+            }
+        }
+        else using (var s = File.OpenRead(path)) if (!ReadHeader(s, b)) return game;
+        if (b[0] == 0x37) for (int i = 0; i < 64; i += 2) { var t = b[i]; b[i] = b[i + 1]; b[i + 1] = t; }
+        else if (b[0] == 0x40) for (int i = 0; i < 64; i += 4) Array.Reverse((Array)b, i, 4);
+        if (b[0] != 0x80) return game;
+        var code = new string(Encoding.ASCII.GetString(b, 59, 4).Where(char.IsLetterOrDigit).ToArray());
+        if (code.Length > 0) game.Code = code;
+        switch ((char)b[62])
+        {
+            case 'E': game.Region = "EUA"; break;
+            case 'J': game.Region = "Japão"; break;
+            case 'P': game.Region = "Europa"; break;
+            case 'B': game.Region = "Brasil"; break;
+            case 'U': game.Region = "Austrália"; break;
+        }
+        return game;
+    }
+    bool Add(string path)
+    {
+        if (!Ext.Contains(Path.GetExtension(path).ToLowerInvariant())) return false;
+        if (games.Any(g => g.Path.Equals(path, StringComparison.OrdinalIgnoreCase))) return true;
+        try { games.Add(Read(path)); return true; }
+        catch (IOException) { return false; }
+        catch (UnauthorizedAccessException) { return false; }
+        catch (InvalidDataException) { return false; }
+    }
+    void AddFolder(string dir)
+    {
+        try
+        {
+            foreach (var f in Directory.GetFiles(dir)) Add(f);
+            foreach (var d in Directory.GetDirectories(dir)) AddFolder(d);
+        }
+        catch (UnauthorizedAccessException) { }
+        catch (IOException) { }
+    }
+    string LibraryFile { get { return Path.Combine(dataDir, "biblioteca.txt"); } }
+    void LoadLibrary()
+    {
+        var file = File.Exists(LibraryFile) ? LibraryFile : Path.Combine(dataDir, "jogos.txt");
+        if (!File.Exists(file)) return;
+        foreach (var line in File.ReadAllLines(file))
+        {
+            var f = line.Split('\t');
+            if (!File.Exists(f[0]) || !Add(f[0])) { missing.Add(line); continue; }
+            var g = games.First(x => x.Path.Equals(f[0], StringComparison.OrdinalIgnoreCase));
+            if (f.Length < 4) continue;
+            g.Fav = f[1] == "1";
+            long.TryParse(f[2], out g.Seconds);
+            long.TryParse(f[3], out g.Last);
+        }
+    }
+    void SaveLibrary()
+    {
+        var lines = games.Select(g => string.Join("\t", new[] { g.Path, g.Fav ? "1" : "0", g.Seconds.ToString(), g.Last.ToString() }))
+            .Concat(missing.Where(m => !games.Any(g => g.Path.Equals(m.Split('\t')[0], StringComparison.OrdinalIgnoreCase))));
+        File.WriteAllLines(LibraryFile, lines.ToArray());
+    }
+    void Fill()
+    {
+        var keep = Selected;
+        var sorted = grid.SortedColumn;
+        var order = grid.SortOrder;
+        var q = search.Text.Trim().ToLowerInvariant();
+        grid.Rows.Clear();
+        foreach (var g in games.OrderByDescending(x => x.Fav).ThenBy(x => Path.GetFileName(x.Path), StringComparer.CurrentCultureIgnoreCase))
+        {
+            var title = Path.GetFileNameWithoutExtension(g.Path);
+            if (!title.ToLowerInvariant().Contains(q)) continue;
+            int i = grid.Rows.Add((g.Fav ? "★ " : "") + title, g.Code, g.Region, g.Size / 1048576.0,
+                g.Seconds == 0 ? null : (object)(g.Seconds / 3600.0), g.Last == 0 ? null : (object)new DateTime(g.Last));
+            grid.Rows[i].Tag = g;
+        }
+        if (sorted != null) grid.Sort(sorted, order == SortOrder.Descending ? ListSortDirection.Descending : ListSortDirection.Ascending);
+        foreach (DataGridViewRow r in grid.Rows) if (r.Tag == keep) { grid.CurrentCell = r.Cells[0]; break; }
+        status.Text = games.Count == 0 ? "Clique em Abrir ou arraste seus jogos para cá." : games.Count + (games.Count == 1 ? " jogo" : " jogos");
+    }
+    void ToggleFav()
+    {
+        var g = Selected;
+        if (g == null) return;
+        g.Fav = !g.Fav; SaveLibrary(); Fill();
+    }
+    void ShowInFolder()
+    {
+        if (Selected != null) Process.Start("explorer.exe", "/select,\"" + Selected.Path + "\"");
+    }
+    Game Selected { get { return grid.CurrentRow == null ? null : grid.CurrentRow.Tag as Game; } }
+    void OpenFiles()
+    {
+        using (var d = new OpenFileDialog { Multiselect = true, Filter = "Jogos de N64|*.z64;*.n64;*.v64;*.zip" })
+            if (d.ShowDialog(this) == DialogResult.OK)
+            {
+                int bad = 0;
+                foreach (var f in d.FileNames) if (!Add(f)) bad++;
+                SaveLibrary(); search.Text = ""; Fill();
+                if (bad > 0) MessageBox.Show(this, bad + " arquivo(s) não puderam ser adicionados.", "Hexa4");
+            }
+    }
+    void OpenFolder()
+    {
+        using (var d = new FolderBrowserDialog { Description = "Escolha a pasta com os jogos" })
+            if (d.ShowDialog(this) == DialogResult.OK) { AddFolder(d.SelectedPath); SaveLibrary(); Fill(); }
+    }
+    void RemoveSelected()
+    {
+        var g = Selected;
+        if (g == null) return;
+        if (MessageBox.Show(this, "Remover da lista? O arquivo do jogo não será apagado.", "Hexa4", MessageBoxButtons.YesNo) != DialogResult.Yes) return;
+        games.Remove(g); SaveLibrary(); Fill();
+    }
+
+    /* ---------- emulação ---------- */
+    static string Q(string s) { return "\"" + s + "\""; }
+    string Unzip(string zip)
+    {
+        using (var z = ZipFile.OpenRead(zip))
+        {
+            var entry = RomEntry(z);
+            if (entry == null) throw new InvalidDataException("O .zip não contém um jogo de N64.");
+            var dir = Path.Combine(dataDir, "temp");
+            Directory.CreateDirectory(dir);
+            var target = Path.Combine(dir, "jogo" + Path.GetExtension(entry.Name));
+            entry.ExtractToFile(target, true);
+            return target;
+        }
+    }
+    void Play()
+    {
+        var g = Selected;
+        if (g == null) { OpenFiles(); return; }
+        if (engine != null) return;
+        var exe = Path.Combine(engineDir, "mupen64plus-ui-console.exe");
+        if (!File.Exists(exe))
+        {
+            MessageBox.Show(this, "A pasta \"motor\" não foi encontrada. Extraia o .zip inteiro antes de abrir o programa.", "Hexa4");
+            return;
+        }
+        StreamWriter log = null;
+        try
+        {
+            var rom = g.Path.EndsWith(".zip", StringComparison.OrdinalIgnoreCase) ? Unzip(g.Path) : g.Path;
+            var saves = Path.Combine(dataDir, "saves");
+            var backup = Path.Combine(dataDir, "saves_backup");
+            var shots = Path.Combine(dataDir, "capturas");
+            Directory.CreateDirectory(backup);
+            Directory.CreateDirectory(shots);
+            foreach (var f in Directory.GetFiles(saves)) File.Copy(f, Path.Combine(backup, Path.GetFileName(f)), true);
+            var args = string.Join(" ", new[] {
+                "--nosaveoptions",
+                fullscreen ? "--fullscreen" : "--windowed",
+                "--resolution", resolution,
+                "--gfx", "mupen64plus-video-" + video + ".dll",
+                "--plugindir", Q(engineDir), "--datadir", Q(engineDir), "--configdir", Q(dataDir),
+                "--sshotdir", Q(shots),
+                "--set", "Video-General[VerticalSync]=" + vsync,
+                "--set", "Video-Glide64mk2[vsync]=" + vsync,
+                "--set", "Video-Glide64mk2[aspect]=" + aspect,
+                "--set", "Video-Glide64mk2[show_fps]=" + (fps ? 1 : 0),
+                "--set", "Video-Glide64mk2[wrpAntiAliasing]=" + (smooth ? 4 : 0),
+                "--set", "Video-Glide64mk2[wrpAnisotropic]=" + smooth,
+                "--set", "Video-Rice[MultiSampling]=" + (smooth ? 4 : 0),
+                "--set", "Video-Rice[AnisotropicFiltering]=" + (smooth ? 4 : 0),
+                "--set", Q("Core[SaveStatePath]=" + saves),
+                "--set", Q("Core[SaveSRAMPath]=" + saves),
+                Profile.Load(dataDir).Args(),
+                Q(rom) });
+            var info = new ProcessStartInfo(exe, args) { UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = engineDir, RedirectStandardOutput = true, RedirectStandardError = true };
+            var p = new Process { StartInfo = info };
+            log = new StreamWriter(Path.Combine(dataDir, "registro.txt")) { AutoFlush = true };
+            var sync = TextWriter.Synchronized(log);
+            DataReceivedEventHandler write = (s, e) => { if (e.Data != null) try { sync.WriteLine(e.Data); } catch (ObjectDisposedException) { } };
+            p.OutputDataReceived += write;
+            p.ErrorDataReceived += write;
+            p.EnableRaisingEvents = true;
+            p.Exited += (s, e) => { try { sync.Close(); } catch (ObjectDisposedException) { } };
+            p.Start();
+            p.BeginOutputReadLine();
+            p.BeginErrorReadLine();
+            engine = p;
+            playing = g;
+            playStart = DateTime.Now;
+            g.Last = playStart.Ticks;
+            SaveLibrary();
+            status.Text = "Jogando: " + Path.GetFileNameWithoutExtension(g.Path) + "  —  Esc sai, Alt+Enter alterna tela cheia, F5 salva, F7 carrega";
+        }
+        catch (Exception ex)
+        {
+            if (log != null) log.Dispose();
+            MessageBox.Show(this, "Não foi possível abrir o jogo:\n" + ex.Message, "Hexa4");
+        }
+    }
+    void Stop()
+    {
+        if (engine == null || engine.HasExited) return;
+        engine.CloseMainWindow();                       // fecha normalmente para gravar o save
+        if (!engine.WaitForExit(5000)) { engine.Kill(); engine.WaitForExit(2000); }
+    }
+    void CheckEngine()
+    {
+        playButton.Enabled = engine == null;
+        stopButton.Enabled = engine != null;
+        if (engine == null || !engine.HasExited) return;
+        int code = engine.ExitCode;
+        engine = null;
+        if (playing != null) { playing.Seconds += (long)(DateTime.Now - playStart).TotalSeconds; playing = null; SaveLibrary(); }
+        Fill();
+        if (code != 0) status.Text = "O jogo fechou com erro " + code + ". Detalhes em dados\\registro.txt";
+    }
+
+    /* ---------- janelas ---------- */
+    void GraphicsDialog()
+    {
+        using (var d = Dialog("Gráficos", 380, 320))
+        {
+            var res = Combo(d, "Resolução", 20, new[] { "640x480", "960x720", "1280x960", "1440x1080", "1920x1440", "2560x1920", "1280x720", "1920x1080", "2560x1440" }, resolution);
+            var vid = Combo(d, "Vídeo", 60, new[] { "glide64mk2", "rice" }, video);
+            var asp = Combo(d, "Formato (Glide)", 100, Aspects, Aspects[aspect]);
+            var full = Check(d, "Tela cheia", 140, fullscreen);
+            var soft = Check(d, "Suavizar serrilhado e texturas", 170, smooth);
+            var sync = Check(d, "Sincronização vertical", 200, vsync);
+            var rate = Check(d, "Mostrar FPS (Glide)", 230, fps);
+            var ok = new Button { Text = "Salvar", Left = 260, Top = 275, DialogResult = DialogResult.OK };
+            d.Controls.Add(ok); d.AcceptButton = ok;
+            if (d.ShowDialog(this) != DialogResult.OK) return;
+            resolution = res.Text; video = vid.Text; aspect = asp.SelectedIndex;
+            fullscreen = full.Checked; smooth = soft.Checked; vsync = sync.Checked; fps = rate.Checked;
+            SaveSettings();
+        }
+    }
+    static CheckBox Check(Form d, string text, int top, bool value)
+    {
+        var c = new CheckBox { Text = text, Checked = value, Left = 140, Top = top, AutoSize = true };
+        d.Controls.Add(c);
+        return c;
+    }
+    static Form Dialog(string title, int w, int h)
+    {
+        return new Form { Text = title, ClientSize = new Size(w, h), FormBorderStyle = FormBorderStyle.FixedDialog, MaximizeBox = false, MinimizeBox = false, StartPosition = FormStartPosition.CenterParent, Font = new Font("Segoe UI", 9.5f) };
+    }
+    static ComboBox Combo(Form d, string label, int top, string[] items, string value)
+    {
+        d.Controls.Add(new Label { Text = label, Left = 20, Top = top + 3, AutoSize = true });
+        var c = new ComboBox { Left = 140, Top = top, Width = 200, DropDownStyle = ComboBoxStyle.DropDownList };
+        c.Items.AddRange(items);
+        c.SelectedIndex = Math.Max(0, Array.IndexOf(items, value));
+        d.Controls.Add(c);
+        return c;
+    }
+    void ControlsDialog()
+    {
+        using (var d = new Mapping(engineDir, dataDir)) d.ShowDialog(this);
+    }
+
+    /* ---------- preferências ---------- */
+    string SettingsFile { get { return Path.Combine(dataDir, "opcoes.txt"); } }
+    void LoadSettings()
+    {
+        if (!File.Exists(SettingsFile)) return;
+        var v = File.ReadAllLines(SettingsFile);
+        if (v.Length < 3) return;
+        resolution = v[0]; video = v[1]; fullscreen = v[2] == "True";
+        if (v.Length < 7) return;
+        int.TryParse(v[3], out aspect);
+        aspect = Math.Max(0, Math.Min(2, aspect));
+        smooth = v[4] == "True"; vsync = v[5] == "True"; fps = v[6] == "True";
+    }
+    void SaveSettings() { File.WriteAllLines(SettingsFile, new[] { resolution, video, fullscreen.ToString(), aspect.ToString(), smooth.ToString(), vsync.ToString(), fps.ToString() }); }
+
+    [STAThread]
+    static void Main()
+    {
+        Application.EnableVisualStyles();
+        Application.SetCompatibleTextRenderingDefault(false);
+        ToolStripManager.Renderer = new Dark();
+        Application.Run(new App());
+    }
+}

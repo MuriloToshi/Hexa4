@@ -1,0 +1,18 @@
+﻿HEXA4 - emulador de Nintendo 64 (Windows 64 bits)
+
+IMPORTANTE: o Hexa4 é apenas um emulador. Ele NÃO fornece ROMs nem jogos.
+Use somente cópias que você tem o direito de usar.
+
+1. Extraia o .zip inteiro para uma pasta (ex.: Documentos).
+2. Execute compilar.bat uma vez para gerar o Hexa4.exe.
+3. Abra o Hexa4.exe, clique em Abrir, escolha o jogo e clique em Jogar.
+
+Se o Windows mostrar "O Windows protegeu o computador", é porque o programa
+não tem assinatura digital: Mais informações > Executar assim mesmo.
+
+Durante o jogo: Esc sai, Alt+Enter tela cheia, F5 salva, F7 carrega.
+Saves ficam em dados\saves. Erros ficam em dados\registro.txt.
+
+Motor: Mupen64Plus 2.6.0 (GPL), licenças em motor\doc. Código-fonte:
+https://github.com/mupen64plus
+Sem vínculo com a Nintendo.

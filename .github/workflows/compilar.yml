@@ -1,0 +1,30 @@
+name: Compilar
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compilar o Hexa4.exe
+        shell: cmd
+        run: |
+          %WINDIR%\Microsoft.NET\Framework64\v4.0.30319\csc.exe /nologo /target:winexe /platform:x64 /optimize+ /win32icon:hexa4.ico /out:Hexa4.exe /r:System.IO.Compression.dll /r:System.IO.Compression.FileSystem.dll src\Hexa4.cs src\Controles.cs
+      - name: Montar o pacote
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory pacote | Out-Null
+          Copy-Item Hexa4.exe, LEIAME.txt -Destination pacote
+          Copy-Item motor -Destination pacote -Recurse
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Hexa4-windows-x64
+          path: pacote

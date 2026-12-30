@@ -17,7 +17,7 @@ O Hexa4 é uma interface para o motor [Mupen64Plus](https://mupen64plus.org/): v
 - **Controles para até 4 jogadores**, no teclado ou no controle, com Memory Pak e Rumble Pak
 - **Opções gráficas:** resolução, tela cheia, 4:3 ou 16:9, suavização, V-Sync e FPS
 - Cópia de segurança dos saves antes de cada partida
-- Tema escuro
+- Visual claro inspirado no macOS, em azul, amarelo e vermelho
 
 ## Como usar
 

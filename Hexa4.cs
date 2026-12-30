@@ -20,9 +20,10 @@ class Game
 
 class Dark : ToolStripProfessionalRenderer
 {
-    public static readonly Color Bg = Color.FromArgb(32, 34, 37), Alt = Color.FromArgb(40, 42, 46), Hi = Color.FromArgb(70, 100, 190), Fg = Color.FromArgb(230, 230, 230);
+    public static readonly Color Bg = Color.FromArgb(246, 246, 248), Alt = Color.FromArgb(236, 237, 241), Hi = Color.FromArgb(10, 100, 220), Fg = Color.FromArgb(30, 30, 34),
+        Soft = Color.FromArgb(206, 224, 250), Yellow = Color.FromArgb(240, 180, 0), Red = Color.FromArgb(235, 60, 50);
     public static readonly Brush Cut = new SolidBrush(Bg);
-    static void Paint(ToolStripItemRenderEventArgs e) { using (var b = new SolidBrush(e.Item.Selected && e.Item.Enabled ? Hi : Bg)) e.Graphics.FillRectangle(b, new Rectangle(Point.Empty, e.Item.Size)); }
+    static void Paint(ToolStripItemRenderEventArgs e) { using (var b = new SolidBrush(e.Item.Selected && e.Item.Enabled ? Soft : Bg)) e.Graphics.FillRectangle(b, new Rectangle(Point.Empty, e.Item.Size)); }
     protected override void OnRenderToolStripBackground(ToolStripRenderEventArgs e) { e.Graphics.Clear(Bg); }
     protected override void OnRenderToolStripBorder(ToolStripRenderEventArgs e) { }
     protected override void OnRenderImageMargin(ToolStripRenderEventArgs e) { }
@@ -82,6 +83,7 @@ class App : Form
         grid.DefaultCellStyle.BackColor = Dark.Bg;
         grid.DefaultCellStyle.ForeColor = Dark.Fg;
         grid.DefaultCellStyle.SelectionBackColor = Dark.Hi;
+        grid.DefaultCellStyle.SelectionForeColor = Color.White;
         grid.EnableHeadersVisualStyles = false;
         grid.ColumnHeadersBorderStyle = DataGridViewHeaderBorderStyle.None;
         grid.ColumnHeadersDefaultCellStyle.BackColor = Dark.Alt;
@@ -207,7 +209,7 @@ class App : Form
     {
         var bmp = new Bitmap(32, 32);
         using (var g = Graphics.FromImage(bmp))
-        using (var f = new SolidBrush(Dark.Fg))
+        using (var f = new SolidBrush(name == "open" ? Dark.Yellow : name == "stop" ? Dark.Red : Dark.Hi))
         using (var p = new Pen(f, 3))
         {
             g.SmoothingMode = SmoothingMode.AntiAlias;

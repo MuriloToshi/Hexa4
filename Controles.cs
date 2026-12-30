@@ -108,7 +108,7 @@ class Mapping : Form
     [DllImport(SDL, CallingConvention = C)] static extern byte SDL_JoystickGetHat(IntPtr j, int i);
 
 
-    static readonly Color Back = Color.FromArgb(45, 45, 45), Field = Color.FromArgb(62, 62, 62);
+    static readonly Color Back = Color.FromArgb(246, 246, 248), Field = Color.White;
     // posição de cada botão no desenho, na mesma ordem dos atalhos
     static readonly Point[] Spots = { new Point(262,108), new Point(238,84), new Point(175,205), new Point(175,72), new Point(75,28), new Point(275,28),
         new Point(290,46), new Point(290,78), new Point(274,62), new Point(306,62), new Point(65,50), new Point(65,90), new Point(45,70), new Point(85,70),
@@ -130,7 +130,7 @@ class Mapping : Form
 
     Player P { get { return profile.Players[current]; } }
 
-    static ComboBox Box(int x, int y, int w) { return new ComboBox { Left = x, Top = y, Width = w, DropDownStyle = ComboBoxStyle.DropDownList, BackColor = Field, ForeColor = Color.White, FlatStyle = FlatStyle.Flat }; }
+    static ComboBox Box(int x, int y, int w) { return new ComboBox { Left = x, Top = y, Width = w, DropDownStyle = ComboBoxStyle.DropDownList, BackColor = Field, ForeColor = Dark.Fg, FlatStyle = FlatStyle.Flat }; }
     static TrackBar Bar(int x, int y, int min, int max) { return new TrackBar { Left = x, Top = y, Width = 170, Minimum = min, Maximum = max, TickStyle = TickStyle.None, AutoSize = false, Height = 30 }; }
     static Label Lbl(string t, int x, int y, int w) { return new Label { Text = t, Left = x, Top = y, Width = w, Height = 20 }; }
     Button Btn(string text, int x, int y, int w, Action act)
@@ -160,7 +160,7 @@ class Mapping : Form
         MaximizeBox = false; MinimizeBox = false;
         StartPosition = FormStartPosition.CenterParent;
         Font = new Font("Segoe UI", 9f);
-        BackColor = Back; ForeColor = Color.White;
+        BackColor = Back; ForeColor = Dark.Fg;
         LoadLibrary(Path.Combine(engineDir, SDL));
 
         for (int i = 0; i < 4; i++)
@@ -237,7 +237,7 @@ class Mapping : Form
     }
     void Show_()
     {
-        for (int i = 0; i < 4; i++) tabs[i].BackColor = i == current ? Color.FromArgb(70, 100, 190) : Field;
+        for (int i = 0; i < 4; i++) { tabs[i].BackColor = i == current ? Dark.Hi : Field; tabs[i].ForeColor = i == current ? Color.White : Dark.Fg; }
         for (int i = 0; i < 18; i++) fields[i].Text = string.Join(", ", P.Binds[i].Replace("hat(0 ", "hat(").Split(new[] { ") " }, StringSplitOptions.RemoveEmptyEntries).Select(Nice).ToArray());
         foreach (var c in editors) c.Enabled = P.Device != -2;
         deadText.Text = "Zona morta: " + P.Dead + "%";
@@ -260,7 +260,7 @@ class Mapping : Form
         Action<Brush, int, int, int> dot = (b, x, y, r) => g.FillEllipse(b, x - r, y - r, r * 2, r * 2);
         using (var body = new SolidBrush(Color.FromArgb(185, 185, 185)))
         using (var dark = new SolidBrush(Color.FromArgb(85, 85, 85)))
-        using (var mark = new Pen(Color.Orange, 3))
+        using (var mark = new Pen(Dark.Red, 3))
         {
             g.FillClosedCurve(body, new[] { new Point(60,30), new Point(120,18), new Point(175,14), new Point(230,18), new Point(290,30), new Point(330,80), new Point(345,200),
                 new Point(318,240), new Point(285,215), new Point(255,142), new Point(215,142), new Point(202,245), new Point(175,262), new Point(148,245), new Point(135,142),

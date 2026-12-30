@@ -27,16 +27,26 @@ class Profile
     {
         var p = new Profile();
         if (!File.Exists(FileIn(dir))) return p;
-        var v = File.ReadAllLines(FileIn(dir));
-        if (v.Length < 12) return p;
+        try { return Parse(File.ReadAllLines(FileIn(dir))); }
+        catch (IOException) { return p; }
+        catch (UnauthorizedAccessException) { return p; }
+        catch (FormatException) { return new Profile(); }   // arquivo danificado: volta ao padrão
+    }
+    static Profile Parse(string[] v)
+    {
+        var p = new Profile();
+        if (v.Length < 12) throw new FormatException();
         for (int i = 0; i < 4; i++)
         {
             var h = v[i * 3].Split('|');
             var x = p.Players[i];
-            int.TryParse(h[0], out x.Device); x.Name = h[1];
+            if (h.Length < 5 || !int.TryParse(h[0], out x.Device)) throw new FormatException();
+            x.Name = h[1];
             int.TryParse(h[2], out x.Dead); int.TryParse(h[3], out x.Sens); int.TryParse(h[4], out x.Pak);
             x.Keys = v[i * 3 + 1].Split('|');
             x.Pad = v[i * 3 + 2].Split('|');
+            if (x.Keys.Length != 18 || x.Pad.Length != 18 || x.Keys.Concat(x.Pad).Any(b => b.Count(c => c == '(') != b.Count(c => c == ')')))
+                throw new FormatException();
         }
         return p;
     }
@@ -52,7 +62,8 @@ class Profile
         int i = bind.IndexOf(type + "(");
         if (i < 0) return null;
         i += type.Length + 1;
-        return bind.Substring(i, bind.IndexOf(')', i) - i);
+        int end = bind.IndexOf(')', i);
+        return end < 0 ? null : bind.Substring(i, end - i);
     }
     static string Axis(string low, string high)
     {
@@ -61,6 +72,7 @@ class Profile
         {
             string a = Part(low, t), b = Part(high, t);
             if (a == null || b == null) continue;
+            if (t == "hat" && b.IndexOf(' ') < 0) continue;
             r.Add(t == "hat" ? "hat(" + a + " " + b.Split(' ')[1] + ")" : t + "(" + a + "," + b + ")");
         }
         return r.Count == 0 ? "key(0,0)" : string.Join(" ", r.ToArray());

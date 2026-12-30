@@ -28,7 +28,10 @@ A simple Nintendo 64 emulator for Windows (interface in Portuguese).</p>
 | 📦 **Formats** | `.z64`, `.n64`, `.v64` and `.zip`, with drag and drop |
 | 🎮 **Controls** | Up to 4 players, keyboard or gamepad, Memory Pak and Rumble Pak |
 | 🖥️ **Graphics** | Resolution, fullscreen, 4:3 or 16:9, smoothing, V-Sync and FPS |
-| 💾 **Saves** | Backup before every session |
+| 💾 **Saves** | Last 5 backups are kept |
+| ⏯️ **Resume** | Continue exactly where you stopped |
+| 🖼️ **Covers** | Grid view with your own images |
+| 🕹️ **Cheats** | Per-game menu using the Mupen64Plus database |
 | 🎨 **Look** | Light theme inspired by macOS |
 
 ## Getting started
@@ -43,7 +46,7 @@ If Windows shows a SmartScreen warning (the program is unsigned): **More info > 
 
 ## In-game shortcuts
 
-`Esc` quit · `Alt`+`Enter` fullscreen · `F5` save state · `F7` load state
+Hold `Esc` (1 s) to save and quit · `Alt`+`Enter` fullscreen · `F5` save state · `F7` load state
 
 ## Credits and licenses
 

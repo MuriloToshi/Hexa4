@@ -13,7 +13,7 @@ using System.Windows.Forms;
 
 class Game
 {
-    public string Path, Code = "—", Region = "—";
+    public string Path, Code = "—", Region = "—", Crc = "";
     public long Size, Seconds, Last;
     public bool Fav;
 }
@@ -41,6 +41,10 @@ class App : Form
     readonly ToolStripStatusLabel status = new ToolStripStatusLabel();
     ToolStripButton playButton, stopButton;
     Process engine;
+    readonly ListView covers = new ListView();
+    readonly BackgroundWorker scanner = new BackgroundWorker();
+    readonly Queue<string> folders = new Queue<string>();
+    DateTime? escSince;
 
     // preferências
     string resolution = "1280x960", video = "glide64mk2";
@@ -113,7 +117,7 @@ class App : Form
         grid.Columns[5].ValueType = typeof(DateTime);
         grid.Columns[5].DefaultCellStyle.Format = "d";
         var context = new ContextMenuStrip();
-        context.Items.AddRange(new ToolStripItem[] { Item("Jogar", Play), Item("Favoritar / desfavoritar", ToggleFav), Item("Mostrar na pasta", ShowInFolder), Item("Remover da lista", RemoveSelected) });
+        context.Items.AddRange(new ToolStripItem[] { Item("Jogar", Play), Item("Continuar de onde parou", Resume), Item("Cheats…", CheatsDialog), Item("Escolher capa…", ChooseCover), Item("Favoritar / desfavoritar", ToggleFav), Item("Mostrar na pasta", ShowInFolder), Item("Remover da lista", RemoveSelected) });
         grid.ContextMenuStrip = context;
         grid.CellMouseDown += (s, e) => { if (e.Button == MouseButtons.Right && e.RowIndex >= 0) grid.CurrentCell = grid.Rows[e.RowIndex].Cells[0]; };
         grid.CellDoubleClick += (s, e) => { if (e.RowIndex >= 0) Play(); };
@@ -124,6 +128,25 @@ class App : Form
         };
         Controls.Add(grid);
 
+        // grade de capas
+        covers.Dock = DockStyle.Fill;
+        covers.View = View.LargeIcon;
+        covers.MultiSelect = false;
+        covers.HideSelection = false;
+        covers.BorderStyle = BorderStyle.None;
+        covers.BackColor = Dark.Bg;
+        covers.ForeColor = Dark.Fg;
+        covers.LargeImageList = new ImageList { ImageSize = new Size(Covers.Width, Covers.Height), ColorDepth = ColorDepth.Depth32Bit };
+        covers.ContextMenuStrip = context;
+        covers.ItemActivate += (s, e) => Play();
+        covers.KeyDown += (s, e) => { if (e.KeyCode == Keys.Delete) RemoveSelected(); };
+        covers.Visible = File.Exists(ViewFile);
+        grid.Visible = !covers.Visible;
+        Controls.Add(covers);
+
+        scanner.DoWork += (s, e) => e.Result = Scan((string)e.Argument);
+        scanner.RunWorkerCompleted += ScanDone;
+
         // barra de ícones
         var bar = new ToolStrip { GripStyle = ToolStripGripStyle.Hidden, ImageScalingSize = new Size(32, 32), Padding = new Padding(6, 4, 6, 4) };
         bar.Items.Add(Tool("Abrir", "open", OpenFiles));
@@ -131,6 +154,8 @@ class App : Form
         stopButton = Tool("Parar", "stop", Stop);
         bar.Items.Add(playButton);
         bar.Items.Add(stopButton);
+        bar.Items.Add(Tool("Continuar", "resume", Resume));
+        bar.Items.Add(Tool("Capas", "covers", ToggleView));
         bar.Items.Add(new ToolStripSeparator());
         bar.Items.Add(Tool("Gráficos", "gfx", GraphicsDialog));
         bar.Items.Add(Tool("Controles", "pad", ControlsDialog));
@@ -142,7 +167,10 @@ class App : Form
         search.TextChanged += (s, e) => Fill();
         search.BackColor = Dark.Alt;
         search.ForeColor = Dark.Fg;
-        search.KeyDown += (s, e) => { if (e.KeyCode == Keys.Enter && grid.Rows.Count > 0) { e.SuppressKeyPress = true; Play(); } };
+        search.KeyDown += (s, e) => { if (e.KeyCode != Keys.Enter || grid.Rows.Count == 0) return;
+            e.SuppressKeyPress = true;
+            if (covers.Visible && covers.Items.Count > 0) covers.Items[0].Selected = true;
+            Play(); };
         bar.Items.Add(search);
         bar.Items.Add(new ToolStripLabel("Buscar:") { Alignment = ToolStripItemAlignment.Right });
         Controls.Add(bar);
@@ -156,7 +184,7 @@ class App : Form
             Item("Remover da lista", RemoveSelected),
             Item("Abrir pasta de saves", () => Process.Start(Path.Combine(dataDir, "saves"))),
             Item("Sair", Close)));
-        menu.Items.Add(Menu("&Emulação", Item("Jogar", Play), Item("Parar", Stop)));
+        menu.Items.Add(Menu("&Emulação", Item("Jogar", Play), Item("Continuar de onde parou", Resume), Item("Parar", Stop), Item("Cheats…", CheatsDialog)));
         menu.Items.Add(Menu("&Opções", Item("Gráficos…", GraphicsDialog), Item("Controles…", ControlsDialog)));
         menu.Items.Add(Menu("Aj&uda", Item("Sobre", () => MessageBox.Show(this,
             "Hexa4 — emulador de Nintendo 64\nMotor: Mupen64Plus (GPL). Licenças na pasta motor\\doc.\n\nO Hexa4 é apenas um emulador: não fornece ROMs nem jogos.\nUse cópias que você tem o direito de usar.\nProjeto sem vínculo com a Nintendo.", "Sobre"))));
@@ -179,6 +207,9 @@ class App : Form
         var timer = new Timer { Interval = 500 };
         timer.Tick += (s, e) => CheckEngine();
         timer.Start();
+        var escape = new Timer { Interval = 50 };
+        escape.Tick += (s, e) => CheckEscape();
+        escape.Start();
 
         LoadLibrary();
         Fill();
@@ -216,6 +247,8 @@ class App : Form
             if (name == "open") { g.FillRectangle(f, 3, 7, 12, 5); g.FillRectangle(f, 3, 10, 26, 17); g.FillEllipse(Dark.Cut, 11, 13, 10, 10); g.FillEllipse(f, 14, 16, 4, 4); }
             if (name == "play") g.FillPolygon(f, new[] { new Point(8, 5), new Point(27, 16), new Point(8, 27) });
             if (name == "stop") g.FillRectangle(f, 7, 7, 18, 18);
+            if (name == "resume") { g.FillRectangle(f, 5, 6, 4, 20); g.FillPolygon(f, new[] { new Point(12, 6), new Point(28, 16), new Point(12, 26) }); }
+            if (name == "covers") for (int x = 0; x < 2; x++) for (int y = 0; y < 2; y++) g.FillRectangle(f, 4 + x * 13, 4 + y * 13, 11, 11);
             if (name == "gfx") { g.DrawRectangle(p, 4, 5, 24, 17); g.FillRectangle(f, 14, 22, 4, 4); g.FillRectangle(f, 9, 26, 14, 3); }
             if (name == "pad")
             {
@@ -255,6 +288,7 @@ class App : Form
         if (b[0] == 0x37) for (int i = 0; i < 64; i += 2) { var t = b[i]; b[i] = b[i + 1]; b[i + 1] = t; }
         else if (b[0] == 0x40) for (int i = 0; i < 64; i += 4) Array.Reverse((Array)b, i, 4);
         if (b[0] != 0x80) return game;
+        game.Crc = BitConverter.ToString(b, 16, 4).Replace("-", "") + "-" + BitConverter.ToString(b, 20, 4).Replace("-", "") + "-C:" + b[62].ToString("X");
         var code = new string(Encoding.ASCII.GetString(b, 59, 4).Where(char.IsLetterOrDigit).ToArray());
         if (code.Length > 0) game.Code = code;
         switch ((char)b[62])
@@ -278,13 +312,48 @@ class App : Form
     }
     void AddFolder(string dir)
     {
-        try
+        folders.Enqueue(dir);
+        NextFolder();
+    }
+    void NextFolder()
+    {
+        if (scanner.IsBusy || folders.Count == 0) return;
+        status.Text = "Procurando jogos…";
+        scanner.RunWorkerAsync(folders.Dequeue());
+    }
+    // roda fora da janela principal para ela não congelar
+    static List<Game> Scan(string root)
+    {
+        var found = new List<Game>();
+        var pending = new Stack<string>();
+        pending.Push(root);
+        while (pending.Count > 0)
         {
-            foreach (var f in Directory.GetFiles(dir)) Add(f);
-            foreach (var d in Directory.GetDirectories(dir)) AddFolder(d);
+            var dir = pending.Pop();
+            try
+            {
+                foreach (var f in Directory.GetFiles(dir))
+                {
+                    if (!Ext.Contains(Path.GetExtension(f).ToLowerInvariant())) continue;
+                    try { found.Add(Read(f)); }
+                    catch (IOException) { }
+                    catch (UnauthorizedAccessException) { }
+                    catch (InvalidDataException) { }
+                }
+                foreach (var d in Directory.GetDirectories(dir)) pending.Push(d);
+            }
+            catch (UnauthorizedAccessException) { }
+            catch (IOException) { }
         }
-        catch (UnauthorizedAccessException) { }
-        catch (IOException) { }
+        return found;
+    }
+    void ScanDone(object sender, RunWorkerCompletedEventArgs e)
+    {
+        if (IsDisposed) return;
+        if (e.Error == null)
+            foreach (var g in (List<Game>)e.Result)
+                if (!games.Any(x => x.Path.Equals(g.Path, StringComparison.OrdinalIgnoreCase))) games.Add(g);
+        SaveLibrary(); Fill(); NextFolder();
     }
     string LibraryFile { get { return Path.Combine(dataDir, "biblioteca.txt"); } }
     void LoadLibrary()
@@ -300,6 +369,7 @@ class App : Form
             g.Fav = f[1] == "1";
             long.TryParse(f[2], out g.Seconds);
             long.TryParse(f[3], out g.Last);
+            if (g.Last < 0 || g.Last > DateTime.MaxValue.Ticks) g.Last = 0;
         }
     }
     void SaveLibrary()
@@ -315,6 +385,9 @@ class App : Form
         var order = grid.SortOrder;
         var q = search.Text.Trim().ToLowerInvariant();
         grid.Rows.Clear();
+        covers.BeginUpdate();
+        covers.Items.Clear();
+        covers.LargeImageList.Images.Clear();
         foreach (var g in games.OrderByDescending(x => x.Fav).ThenBy(x => Path.GetFileName(x.Path), StringComparer.CurrentCultureIgnoreCase))
         {
             var title = Path.GetFileNameWithoutExtension(g.Path);
@@ -322,7 +395,12 @@ class App : Form
             int i = grid.Rows.Add((g.Fav ? "★ " : "") + title, g.Code, g.Region, g.Size / 1048576.0,
                 g.Seconds == 0 ? null : (object)(g.Seconds / 3600.0), g.Last == 0 ? null : (object)new DateTime(g.Last));
             grid.Rows[i].Tag = g;
+            if (!covers.Visible) continue;
+            covers.LargeImageList.Images.Add(Covers.Get(dataDir, g.Path));
+            var item = covers.Items.Add(new ListViewItem((g.Fav ? "★ " : "") + title, covers.LargeImageList.Images.Count - 1) { Tag = g });
+            if (g == keep) item.Selected = true;
         }
+        covers.EndUpdate();
         if (sorted != null) grid.Sort(sorted, order == SortOrder.Descending ? ListSortDirection.Descending : ListSortDirection.Ascending);
         foreach (DataGridViewRow r in grid.Rows) if (r.Tag == keep) { grid.CurrentCell = r.Cells[0]; break; }
         status.Text = games.Count == 0 ? "Clique em Abrir ou arraste seus jogos para cá." : games.Count + (games.Count == 1 ? " jogo" : " jogos");
@@ -337,7 +415,39 @@ class App : Form
     {
         if (Selected != null) Process.Start("explorer.exe", "/select,\"" + Selected.Path + "\"");
     }
-    Game Selected { get { return grid.CurrentRow == null ? null : grid.CurrentRow.Tag as Game; } }
+    Game Selected
+    {
+        get
+        {
+            if (covers.Visible) return covers.SelectedItems.Count == 0 ? null : covers.SelectedItems[0].Tag as Game;
+            return grid.CurrentRow == null ? null : grid.CurrentRow.Tag as Game;
+        }
+    }
+    string ViewFile { get { return Path.Combine(dataDir, "vista_capas.txt"); } }
+    void ToggleView()
+    {
+        var keep = Selected;
+        covers.Visible = !covers.Visible;
+        grid.Visible = !covers.Visible;
+        if (covers.Visible) File.WriteAllText(ViewFile, ""); else File.Delete(ViewFile);
+        Fill();
+        foreach (ListViewItem item in covers.Items) if (item.Tag == keep) item.Selected = true;
+        foreach (DataGridViewRow r in grid.Rows) if (grid.Visible && r.Tag == keep) grid.CurrentCell = r.Cells[0];
+    }
+    void ChooseCover()
+    {
+        var g = Selected;
+        if (g == null) return;
+        try { Covers.Choose(this, dataDir, g.Path); }
+        catch (IOException ex) { MessageBox.Show(this, "Não foi possível salvar a capa:\n" + ex.Message, "Hexa4"); }
+        catch (UnauthorizedAccessException ex) { MessageBox.Show(this, "Não foi possível salvar a capa:\n" + ex.Message, "Hexa4"); }
+        Fill();
+    }
+    void CheatsDialog()
+    {
+        var g = Selected;
+        if (g != null) Cheats.Dialog(this, engineDir, dataDir, g.Crc, Path.GetFileNameWithoutExtension(g.Path));
+    }
     void OpenFiles()
     {
         using (var d = new OpenFileDialog { Multiselect = true, Filter = "Jogos de N64|*.z64;*.n64;*.v64;*.zip" })
@@ -377,11 +487,19 @@ class App : Form
             return target;
         }
     }
-    void Play()
+    void Play() { Start(false); }
+    void Resume() { Start(true); }
+    void Start(bool resume)
     {
         var g = Selected;
         if (g == null) { OpenFiles(); return; }
         if (engine != null) return;
+        var state = Saves.ContinueFile(dataDir, g.Path);
+        if (resume && !File.Exists(state))
+        {
+            MessageBox.Show(this, "Este jogo ainda não tem um ponto para continuar.\nSaia segurando Esc ou pelo botão Parar para criar um.", "Hexa4");
+            return;
+        }
         var exe = Path.Combine(engineDir, "mupen64plus-ui-console.exe");
         if (!File.Exists(exe))
         {
@@ -394,16 +512,16 @@ class App : Form
             var rom = g.Path.EndsWith(".zip", StringComparison.OrdinalIgnoreCase) ? Unzip(g.Path) : g.Path;
             var saves = Path.Combine(dataDir, "saves");
             var backup = Path.Combine(dataDir, "saves_backup");
+            var cheatData = Cheats.Prepare(engineDir, dataDir, g.Crc);
             var shots = Path.Combine(dataDir, "capturas");
-            Directory.CreateDirectory(backup);
             Directory.CreateDirectory(shots);
-            foreach (var f in Directory.GetFiles(saves)) File.Copy(f, Path.Combine(backup, Path.GetFileName(f)), true);
+            Saves.Backup(saves, backup);
             var args = string.Join(" ", new[] {
                 "--nosaveoptions",
                 fullscreen ? "--fullscreen" : "--windowed",
                 "--resolution", resolution,
                 "--gfx", "mupen64plus-video-" + video + ".dll",
-                "--plugindir", Q(engineDir), "--datadir", Q(engineDir), "--configdir", Q(dataDir),
+                "--plugindir", Q(engineDir), "--datadir", Q(cheatData ?? engineDir), "--configdir", Q(dataDir),
                 "--sshotdir", Q(shots),
                 "--set", "Video-General[VerticalSync]=" + vsync,
                 "--set", "Video-Glide64mk2[vsync]=" + vsync,
@@ -416,6 +534,9 @@ class App : Form
                 "--set", Q("Core[SaveStatePath]=" + saves),
                 "--set", Q("Core[SaveSRAMPath]=" + saves),
                 Profile.Load(dataDir).Args(),
+                "--set", Q("CoreEvents[Kbd Mapping Stop]=0"),
+                cheatData == null ? "" : "--cheats all",
+                resume ? "--savestate " + Q(state) : "",
                 Q(rom) });
             var info = new ProcessStartInfo(exe, args) { UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = engineDir, RedirectStandardOutput = true, RedirectStandardError = true };
             var p = new Process { StartInfo = info };
@@ -434,7 +555,7 @@ class App : Form
             playStart = DateTime.Now;
             g.Last = playStart.Ticks;
             SaveLibrary();
-            status.Text = "Jogando: " + Path.GetFileNameWithoutExtension(g.Path) + "  —  Esc sai, Alt+Enter alterna tela cheia, F5 salva, F7 carrega";
+            status.Text = "Jogando: " + Path.GetFileNameWithoutExtension(g.Path) + "  —  segure Esc para sair, Alt+Enter alterna tela cheia, F5 salva, F7 carrega";
         }
         catch (Exception ex)
         {
@@ -445,8 +566,31 @@ class App : Form
     void Stop()
     {
         if (engine == null || engine.HasExited) return;
+        SaveState();
         engine.CloseMainWindow();                       // fecha normalmente para gravar o save
         if (!engine.WaitForExit(5000)) { engine.Kill(); engine.WaitForExit(2000); }
+    }
+    // grava o ponto de "Continuar" no slot 9 (só se o jogo estiver em foco)
+    void SaveState()
+    {
+        engine.Refresh();
+        if (!Keyboard.Focused(engine.Id))
+        {
+            Keyboard.SetForegroundWindow(engine.MainWindowHandle);
+            System.Threading.Thread.Sleep(300);
+            if (!Keyboard.Focused(engine.Id)) return;
+        }
+        Keyboard.Tap(0x39);
+        Keyboard.Tap(0x74);
+        System.Threading.Thread.Sleep(900);
+    }
+    void CheckEscape()
+    {
+        if (engine == null || engine.HasExited || !Keyboard.EscDown || !Keyboard.Focused(engine.Id)) { escSince = null; return; }
+        if (escSince == null) escSince = DateTime.Now;
+        if ((DateTime.Now - escSince.Value).TotalMilliseconds < 1000) return;
+        escSince = null;
+        Stop();
     }
     void CheckEngine()
     {
@@ -455,6 +599,12 @@ class App : Form
         if (engine == null || !engine.HasExited) return;
         int code = engine.ExitCode;
         engine = null;
+        if (playing != null)
+        {
+            try { Saves.Capture(Path.Combine(dataDir, "saves"), playStart, Saves.ContinueFile(dataDir, playing.Path)); }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+        }
         if (playing != null) { playing.Seconds += (long)(DateTime.Now - playStart).TotalSeconds; playing = null; SaveLibrary(); }
         Fill();
         if (code != 0) status.Text = "O jogo fechou com erro " + code + ". Detalhes em dados\\registro.txt";

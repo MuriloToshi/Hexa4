@@ -28,7 +28,10 @@ Emulador de Nintendo 64 para Windows, simples e em português.</p>
 | 📦 **Formatos** | `.z64`, `.n64`, `.v64` e `.zip`, inclusive arrastando para a janela |
 | 🎮 **Controles** | Até 4 jogadores, teclado ou controle, com Memory Pak e Rumble Pak |
 | 🖥️ **Gráficos** | Resolução, tela cheia, 4:3 ou 16:9, suavização, V-Sync e FPS |
-| 💾 **Saves** | Cópia de segurança antes de cada partida |
+| 💾 **Saves** | As 5 últimas cópias de segurança |
+| ⏯️ **Continuar** | Volte exatamente de onde parou |
+| 🖼️ **Capas** | Grade com as imagens que você escolher |
+| 🕹️ **Cheats** | Menu por jogo, com a base do Mupen64Plus |
 | 🎨 **Visual** | Tema claro inspirado no macOS |
 
 ## Comece a jogar
@@ -45,7 +48,7 @@ Se o Windows mostrar "O Windows protegeu o computador", é porque o programa nã
 
 | Tecla | Ação |
 | --- | --- |
-| `Esc` | Sair do jogo |
+| Segurar `Esc` (1 s) | Salvar o ponto e sair |
 | `Alt` + `Enter` | Alternar tela cheia |
 | `F5` | Salvar estado |
 | `F7` | Carregar estado |

@@ -10,7 +10,7 @@ Use somente cópias que você tem o direito de usar.
 Se o Windows mostrar "O Windows protegeu o computador", é porque o programa
 não tem assinatura digital: Mais informações > Executar assim mesmo.
 
-Durante o jogo: Esc sai, Alt+Enter tela cheia, F5 salva, F7 carrega.
+Durante o jogo: segure Esc para sair, Alt+Enter tela cheia, F5 salva, F7 carrega.
 Saves ficam em dados\saves. Erros ficam em dados\registro.txt.
 
 Motor: Mupen64Plus 2.6.0 (GPL), licenças em motor\doc. Código-fonte:

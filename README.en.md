@@ -31,6 +31,7 @@ A simple Nintendo 64 emulator for Windows (interface in Portuguese).</p>
 | 💾 **Saves** | Last 5 backups are kept |
 | ⏯️ **Resume** | Continue exactly where you stopped |
 | 🖼️ **Covers** | Grid view with your own images |
+| 🐢 **Low-end PC** | One-click lightweight settings, with per-game choice |
 | 🕹️ **Cheats** | Per-game menu using the Mupen64Plus database |
 | 🎨 **Look** | Light theme inspired by macOS |
 

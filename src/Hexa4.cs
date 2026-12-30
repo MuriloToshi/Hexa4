@@ -41,6 +41,7 @@ class App : Form
     readonly ToolStripStatusLabel status = new ToolStripStatusLabel();
     ToolStripButton playButton, stopButton;
     Process engine;
+    ToolStripButton lightButton;
     readonly ListView covers = new ListView();
     readonly BackgroundWorker scanner = new BackgroundWorker();
     readonly Queue<string> folders = new Queue<string>();
@@ -117,7 +118,7 @@ class App : Form
         grid.Columns[5].ValueType = typeof(DateTime);
         grid.Columns[5].DefaultCellStyle.Format = "d";
         var context = new ContextMenuStrip();
-        context.Items.AddRange(new ToolStripItem[] { Item("Jogar", Play), Item("Continuar de onde parou", Resume), Item("Cheats…", CheatsDialog), Item("Escolher capa…", ChooseCover), Item("Favoritar / desfavoritar", ToggleFav), Item("Mostrar na pasta", ShowInFolder), Item("Remover da lista", RemoveSelected) });
+        context.Items.AddRange(new ToolStripItem[] { Item("Jogar", Play), Item("Continuar de onde parou", Resume), Item("Cheats…", CheatsDialog), Item("Escolher capa…", ChooseCover), Item("Este jogo: sempre em modo PC fraco", () => SetGameMode("leve")), Item("Este jogo: sempre em modo normal", () => SetGameMode("normal")), Item("Este jogo: seguir o botão PC fraco", () => SetGameMode(null)), Item("Favoritar / desfavoritar", ToggleFav), Item("Mostrar na pasta", ShowInFolder), Item("Remover da lista", RemoveSelected) });
         grid.ContextMenuStrip = context;
         grid.CellMouseDown += (s, e) => { if (e.Button == MouseButtons.Right && e.RowIndex >= 0) grid.CurrentCell = grid.Rows[e.RowIndex].Cells[0]; };
         grid.CellDoubleClick += (s, e) => { if (e.RowIndex >= 0) Play(); };
@@ -157,6 +158,9 @@ class App : Form
         bar.Items.Add(Tool("Continuar", "resume", Resume));
         bar.Items.Add(Tool("Capas", "covers", ToggleView));
         bar.Items.Add(new ToolStripSeparator());
+        lightButton = new ToolStripButton("PC fraco") { Checked = File.Exists(LightFile), ToolTipText = "Ajustes leves: vídeo Rice, 640x480 e pulo de quadros" };
+        lightButton.Click += (s, e) => ToggleLight();
+        bar.Items.Add(lightButton);
         bar.Items.Add(Tool("Gráficos", "gfx", GraphicsDialog));
         bar.Items.Add(Tool("Controles", "pad", ControlsDialog));
         search.Alignment = ToolStripItemAlignment.Right;
@@ -487,6 +491,33 @@ class App : Form
             return target;
         }
     }
+    string LightFile { get { return Path.Combine(dataDir, "pc_fraco.txt"); } }
+    void ToggleLight()
+    {
+        lightButton.Checked = !lightButton.Checked;
+        Directory.CreateDirectory(dataDir);
+        if (lightButton.Checked) File.WriteAllText(LightFile, ""); else File.Delete(LightFile);
+        status.Text = lightButton.Checked ? "Modo PC fraco ligado. Vale a partir da próxima partida." : "Modo PC fraco desligado.";
+    }
+    string GameModeFile(Game g)
+    {
+        return Path.Combine(Path.Combine(dataDir, "desempenho"), Path.GetFileNameWithoutExtension(Saves.ContinueFile(dataDir, g.Path)) + ".txt");
+    }
+    void SetGameMode(string mode)
+    {
+        var g = Selected;
+        if (g == null) return;
+        var file = GameModeFile(g);
+        Directory.CreateDirectory(Path.GetDirectoryName(file));
+        if (mode == null) File.Delete(file); else File.WriteAllText(file, mode);
+        status.Text = mode == null ? "Este jogo segue o botão PC fraco." : mode == "leve" ? "Este jogo sempre abre em modo PC fraco." : "Este jogo sempre abre em modo normal.";
+    }
+    // o ajuste do jogo vale mais que o botão geral
+    bool UseLight(Game g)
+    {
+        var file = GameModeFile(g);
+        return File.Exists(file) ? File.ReadAllText(file).Trim() == "leve" : lightButton.Checked;
+    }
     void Play() { Start(false); }
     void Resume() { Start(true); }
     void Start(bool resume)
@@ -516,21 +547,28 @@ class App : Form
             var shots = Path.Combine(dataDir, "capturas");
             Directory.CreateDirectory(shots);
             Saves.Backup(saves, backup);
+            bool light = UseLight(g);
             var args = string.Join(" ", new[] {
                 "--nosaveoptions",
                 fullscreen ? "--fullscreen" : "--windowed",
-                "--resolution", resolution,
-                "--gfx", "mupen64plus-video-" + video + ".dll",
+                "--resolution", light ? "640x480" : resolution,
+                "--gfx", "mupen64plus-video-" + (light ? "rice" : video) + ".dll",
+                light ? "--emumode 2 --rsp mupen64plus-rsp-hle.dll" : "",
                 "--plugindir", Q(engineDir), "--datadir", Q(cheatData ?? engineDir), "--configdir", Q(dataDir),
                 "--sshotdir", Q(shots),
-                "--set", "Video-General[VerticalSync]=" + vsync,
+                "--set", "Video-General[VerticalSync]=" + (vsync && !light),
+                // sem a versão, o Rice apaga os ajustes abaixo ao iniciar
+                "--set", "Video-Rice[Version]=1.0",
+                "--set", "Video-Rice[SkipFrame]=" + light,
+                "--set", "Video-Rice[FastTextureLoading]=" + light,
+                "--set", "Video-Rice[ShowFPS]=" + fps,
                 "--set", "Video-Glide64mk2[vsync]=" + vsync,
                 "--set", "Video-Glide64mk2[aspect]=" + aspect,
                 "--set", "Video-Glide64mk2[show_fps]=" + (fps ? 1 : 0),
                 "--set", "Video-Glide64mk2[wrpAntiAliasing]=" + (smooth ? 4 : 0),
                 "--set", "Video-Glide64mk2[wrpAnisotropic]=" + smooth,
-                "--set", "Video-Rice[MultiSampling]=" + (smooth ? 4 : 0),
-                "--set", "Video-Rice[AnisotropicFiltering]=" + (smooth ? 4 : 0),
+                "--set", "Video-Rice[MultiSampling]=" + (smooth && !light ? 4 : 0),
+                "--set", "Video-Rice[AnisotropicFiltering]=" + (smooth && !light ? 4 : 0),
                 "--set", Q("Core[SaveStatePath]=" + saves),
                 "--set", Q("Core[SaveSRAMPath]=" + saves),
                 Profile.Load(dataDir).Args(),
@@ -555,7 +593,7 @@ class App : Form
             playStart = DateTime.Now;
             g.Last = playStart.Ticks;
             SaveLibrary();
-            status.Text = "Jogando: " + Path.GetFileNameWithoutExtension(g.Path) + "  —  segure Esc para sair, Alt+Enter alterna tela cheia, F5 salva, F7 carrega";
+            status.Text = "Jogando" + (light ? " (PC fraco)" : "") + ": " + Path.GetFileNameWithoutExtension(g.Path) + "  —  segure Esc para sair, Alt+Enter alterna tela cheia, F5 salva, F7 carrega";
         }
         catch (Exception ex)
         {
@@ -621,7 +659,7 @@ class App : Form
             var full = Check(d, "Tela cheia", 140, fullscreen);
             var soft = Check(d, "Suavizar serrilhado e texturas", 170, smooth);
             var sync = Check(d, "Sincronização vertical", 200, vsync);
-            var rate = Check(d, "Mostrar FPS (Glide)", 230, fps);
+            var rate = Check(d, "Mostrar FPS", 230, fps);
             var ok = new Button { Text = "Salvar", Left = 260, Top = 275, DialogResult = DialogResult.OK };
             d.Controls.Add(ok); d.AcceptButton = ok;
             if (d.ShowDialog(this) != DialogResult.OK) return;

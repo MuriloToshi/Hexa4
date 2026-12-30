@@ -31,6 +31,7 @@ Emulador de Nintendo 64 para Windows, simples e em português.</p>
 | 💾 **Saves** | As 5 últimas cópias de segurança |
 | ⏯️ **Continuar** | Volte exatamente de onde parou |
 | 🖼️ **Capas** | Grade com as imagens que você escolher |
+| 🐢 **PC fraco** | Ajustes leves com um toque, com escolha por jogo |
 | 🕹️ **Cheats** | Menu por jogo, com a base do Mupen64Plus |
 | 🎨 **Visual** | Tema claro inspirado no macOS |
 

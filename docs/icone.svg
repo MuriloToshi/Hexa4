@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+<defs><linearGradient id="a" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3d9bff"/><stop offset="1" stop-color="#0b4fc4"/></linearGradient>
+</defs>
+<rect x="50" y="50" width="412" height="412" rx="96" fill="url(#a)"/>
+<path d="M191.4 111.3L256.0 74.0L320.6 111.3M349.0 127.7L413.6 165.0L413.6 239.6M413.6 272.4L413.6 347.0L349.0 384.3M320.6 400.7L256.0 438.0L191.4 400.7M163.0 384.3L98.4 347.0L98.4 272.4M98.4 239.6L98.4 165.0L163.0 127.7" fill="none" stroke="#ff3b30" stroke-width="26" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M256.0 110.0L382.4 183.0L382.4 329.0L256.0 402.0L129.6 329.0L129.6 183.0Z" fill="#0a2a6b" stroke="#0a2a6b" stroke-width="12" stroke-linejoin="round"/>
+<path d="M256.0 122.0L372.0 189.0L372.0 323.0L256.0 390.0L140.0 323.0L140.0 189.0Z" fill="none" stroke="#ffd60a" stroke-width="5" stroke-linejoin="round"/>
+<path d="M23 120V270L320 700H562L276 270L166 303H708V120ZM386 0V120L393 303V410H615V0Z" transform="translate(166.2 342.0) scale(0.2457 -0.2457)" fill="#ffd60a" stroke="#ff3b30" stroke-width="48.8" stroke-linejoin="round" paint-order="stroke"/>
+</svg>

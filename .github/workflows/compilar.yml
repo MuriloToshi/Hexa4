@@ -28,3 +28,29 @@ jobs:
         with:
           name: Hexa4-windows-x64
           path: pacote
+
+  publicar:
+    needs: windows
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: Hexa4-windows-x64
+          path: Hexa4
+      - name: Publicar a versão do arquivo VERSION, se ainda não existir
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          versao="v$(tr -d '[:space:]' < VERSION)"
+          if gh release view "$versao" >/dev/null 2>&1; then
+            echo "$versao já foi publicada."
+            exit 0
+          fi
+          zip -r "Hexa4-$versao-windows-x64.zip" Hexa4
+          gh release create "$versao" "Hexa4-$versao-windows-x64.zip" \
+            --target "$GITHUB_SHA" --prerelease --title "Hexa4 $versao (teste)" \
+            --notes "Extraia o zip inteiro e abra o Hexa4.exe. Versão de teste. O Hexa4 é apenas um emulador e não fornece ROMs nem jogos."

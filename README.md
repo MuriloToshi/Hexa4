@@ -38,8 +38,8 @@ Emulador de Nintendo 64 para Windows, simples e em português.</p>
 
 **Requisitos:** Windows 64 bits com .NET Framework 4.
 
-1. Em **Code > Download ZIP**, baixe o projeto e extraia tudo.
-2. Execute `compilar.bat` uma vez para gerar o `Hexa4.exe`.
+1. Na aba [**Releases**](../../releases), baixe o arquivo `Hexa4-...-windows-x64.zip`.
+2. Extraia tudo para uma pasta.
 3. Abra o `Hexa4.exe`, clique em **Abrir**, escolha o jogo e clique em **Jogar**.
 
 Se o Windows mostrar "O Windows protegeu o computador", é porque o programa não tem assinatura digital: **Mais informações > Executar assim mesmo**.

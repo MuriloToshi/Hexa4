@@ -4,8 +4,8 @@ IMPORTANTE: o Hexa4 é apenas um emulador. Ele NÃO fornece ROMs nem jogos.
 Use somente cópias que você tem o direito de usar.
 
 1. Extraia o .zip inteiro para uma pasta (ex.: Documentos).
-2. Execute compilar.bat uma vez para gerar o Hexa4.exe.
-3. Abra o Hexa4.exe, clique em Abrir, escolha o jogo e clique em Jogar.
+2. Abra o Hexa4.exe, clique em Abrir, escolha o jogo e clique em Jogar.
+   (Se baixou o código-fonte, execute compilar.bat antes.)
 
 Se o Windows mostrar "O Windows protegeu o computador", é porque o programa
 não tem assinatura digital: Mais informações > Executar assim mesmo.

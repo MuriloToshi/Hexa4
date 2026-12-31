@@ -248,8 +248,10 @@ class App : Form
         search.Alignment = ToolStripItemAlignment.Right;
         search.BorderStyle = BorderStyle.None;   // a borda do Windows era coberta pela lupa e pela dica
         search.Margin = new Padding(Px(10), Px(8), Px(14), Px(8));
+        Shown += (s, e) => bar.Invalidate(true);   // a caixa muda de lugar depois da primeira pintura
         bar.Paint += (s, e) =>
         {
+            if (search.TextBox.Width < Px(20)) return;   // ainda sem tamanho
             var box = Rectangle.Inflate(search.TextBox.Bounds, Px(6), Px(5));
             using (var fill = new SolidBrush(Dark.Field)) e.Graphics.FillRectangle(fill, box);
             using (var line = new Pen(Dark.Line)) e.Graphics.DrawRectangle(line, box);

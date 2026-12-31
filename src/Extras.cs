@@ -1,4 +1,5 @@
 // Recursos extras: saves, saída segura, cheats e capas
+using System.Drawing.Drawing2D;
 using System;
 using System.Collections.Generic;
 using System.Drawing;
@@ -60,6 +61,17 @@ static class Saves
         return File.Exists(b) && new FileInfo(a).Length == new FileInfo(b).Length && File.ReadAllBytes(a).SequenceEqual(File.ReadAllBytes(b));
     }
 
+    // grava num temporário antes, para uma queda no meio não apagar o arquivo bom
+    public static void Write(string file, string[] lines)
+    {
+        var temp = file + ".tmp";
+        File.WriteAllLines(temp, lines);
+        if (!File.Exists(file)) { File.Move(temp, file); return; }
+        try { File.Replace(temp, file, file + ".bak"); }
+        catch (IOException) { File.Copy(temp, file, true); File.Delete(temp); }   // ex.: pendrive em FAT32
+        catch (PlatformNotSupportedException) { File.Copy(temp, file, true); File.Delete(temp); }
+    }
+
     public static string ContinueFile(string dataDir, string romPath)
     {
         using (var md5 = MD5.Create())
@@ -75,7 +87,19 @@ static class Saves
         if (state == null) return false;
         Directory.CreateDirectory(Path.GetDirectoryName(target));
         state.CopyTo(target, true);
+        File.WriteAllText(target + ".nome", state.Name);   // nome que o motor usa no slot 9
         return true;
+    }
+    // devolve o ponto ao slot 9 para ser carregado com o jogo já rodando
+    public static bool Restore(string saves, string state)
+    {
+        if (File.Exists(state + ".nome"))
+        {
+            var name = Path.GetFileName(File.ReadAllText(state + ".nome").Trim());
+            if (name.EndsWith(".st9", StringComparison.OrdinalIgnoreCase)) { File.Copy(state, Path.Combine(saves, name), true); return true; }
+        }
+        // pontos criados pela versão anterior: procura o arquivo igual no slot 9
+        return Directory.GetFiles(saves, "*.st9").Any(f => Same(state, f));
     }
 }
 
@@ -175,17 +199,19 @@ static class Cheats
             return;
         }
         var chosen = Selected(dataDir, crc);
-        using (var d = new Form { Text = "Cheats — " + title, ClientSize = new Size(520, 430), StartPosition = FormStartPosition.CenterParent, MinimizeBox = false, MaximizeBox = false, ShowIcon = false, Font = new Font("Segoe UI", 9.5f), BackColor = Dark.Bg })
+        using (var d = new Form { Text = "Cheats — " + title, ClientSize = new Size(520, 430), StartPosition = FormStartPosition.CenterParent, MinimizeBox = false, MaximizeBox = false, ShowIcon = false, Font = new Font("Segoe UI", 9.5f) })
         {
-            var list = new CheckedListBox { Dock = DockStyle.Fill, CheckOnClick = true, BorderStyle = BorderStyle.None, IntegralHeight = false, HorizontalScrollbar = true };
+            Dark.Apply(d);
+            var list = new CheckedListBox { Dock = DockStyle.Fill, CheckOnClick = true, BorderStyle = BorderStyle.None, IntegralHeight = false, HorizontalScrollbar = true, BackColor = Dark.Bg, ForeColor = Dark.Fg };
             foreach (var c in cheats) list.Items.Add(c.Label, chosen.Contains(c.Id));
             var bottom = new FlowLayoutPanel { Dock = DockStyle.Bottom, Height = 44, FlowDirection = FlowDirection.RightToLeft, Padding = new Padding(6) };
-            var ok = new Button { Text = "Salvar", DialogResult = DialogResult.OK };
-            var clear = new Button { Text = "Desmarcar" };
+            var ok = new Button { Text = "Salvar", DialogResult = DialogResult.OK, FlatStyle = FlatStyle.Flat, BackColor = Dark.Field };
+            var clear = new Button { Text = "Desmarcar", FlatStyle = FlatStyle.Flat, BackColor = Dark.Field };
             clear.Click += (s, e) => { for (int i = 0; i < list.Items.Count; i++) list.SetItemChecked(i, false); };
             bottom.Controls.Add(ok); bottom.Controls.Add(clear);
             d.Controls.Add(list); d.Controls.Add(bottom);
             d.AcceptButton = ok;
+            d.Scale(new SizeF(App.Zoom, App.Zoom));
             if (d.ShowDialog(owner) != DialogResult.OK) return;
             var file = SelectionFile(dataDir, crc);
             Directory.CreateDirectory(Path.GetDirectoryName(file));
@@ -196,11 +222,20 @@ static class Cheats
 
 static class Covers
 {
-    public const int Width = 160, Height = 120;
+    public static int Width = 160, Height = 120;
     static readonly string[] Ext = { ".png", ".jpg", ".jpeg", ".bmp" };
     static readonly Dictionary<string, Bitmap> cache = new Dictionary<string, Bitmap>();
 
     static string Base(string dataDir, string rom) { return Path.Combine(Path.Combine(dataDir, "capas"), Path.GetFileNameWithoutExtension(rom)); }
+
+    public static bool SetSize(int width)
+    {
+        if (width == Width) return false;
+        Width = width; Height = width * 3 / 4;
+        cache.Clear();
+        return true;
+    }
+    public static void Forget(string rom) { cache.Remove(rom); }
 
     public static Bitmap Get(string dataDir, string rom)
     {
@@ -209,6 +244,8 @@ static class Covers
         bmp = new Bitmap(Width, Height);
         using (var g = Graphics.FromImage(bmp))
         {
+            g.Clear(Dark.Bg);
+            g.SmoothingMode = SmoothingMode.AntiAlias;
             var file = Ext.Select(e => Base(dataDir, rom) + e).FirstOrDefault(File.Exists);
             bool drawn = false;
             if (file != null)
@@ -217,10 +254,28 @@ static class Covers
                 {
                     using (var img = Image.FromFile(file))
                     {
-                        var scale = Math.Min((float)Width / img.Width, (float)Height / img.Height);
-                        float w = img.Width * scale, h = img.Height * scale;
-                        g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;
-                        g.DrawImage(img, (Width - w) / 2, (Height - h) / 2, w, h);
+                        // folga de 3 px para o contorno do destaque
+                        var scale = Math.Min((float)(Width - 6) / img.Width, (float)(Height - 10) / img.Height);
+                        int w = Math.Max(1, (int)(img.Width * scale)), h = Math.Max(1, (int)(img.Height * scale));
+                        var art = new Rectangle((Width - w) / 2, (Height - 4 - h) / 2, w, h);
+                        Shadow(g, art);
+                        // pintar com pincel de textura deixa a borda arredondada suave
+                        using (var small = new Bitmap(w, h))
+                        {
+                            using (var sg = Graphics.FromImage(small))
+                            {
+                                sg.InterpolationMode = InterpolationMode.HighQualityBicubic;
+                                sg.PixelOffsetMode = PixelOffsetMode.HighQuality;
+                                sg.DrawImage(img, 0, 0, w, h);
+                            }
+                            using (var brush = new TextureBrush(small))
+                            using (var path = Mapping.Round(art, App.Px(6)))
+                            {
+                                brush.TranslateTransform(art.X, art.Y);
+                                g.FillPath(brush, path);
+                            }
+                        }
+                        bmp.Tag = art;
                         drawn = true;
                     }
                 }
@@ -229,14 +284,40 @@ static class Covers
             }
             if (!drawn)
             {
-                using (var back = new SolidBrush(Dark.Hi)) g.FillRectangle(back, 0, 0, Width, Height);
+                var art = new Rectangle(3, 3, Width - 6, Height - 10);
+                Shadow(g, art);
+                using (var back = new SolidBrush(Dark.Hi))
+                using (var path = Mapping.Round(art, App.Px(6))) g.FillPath(back, path);
                 using (var font = new Font("Segoe UI", 10f, FontStyle.Bold))
                 using (var center = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center })
                     g.DrawString(Path.GetFileNameWithoutExtension(rom), font, Brushes.White, new RectangleF(8, 8, Width - 16, Height - 16), center);
+                bmp.Tag = art;
             }
         }
         cache[rom] = bmp;
         return bmp;
+    }
+    // camadas translúcidas, cada vez mais baixas, fazem a sombra suave
+    static void Shadow(Graphics g, Rectangle art)
+    {
+        using (var ink = new SolidBrush(Color.FromArgb(Dark.On ? 34 : 16, Color.Black)))
+            for (int i = 1; i <= 5; i++)
+                using (var path = Mapping.Round(new Rectangle(art.X, art.Y + i, art.Width, art.Height), App.Px(6))) g.FillPath(ink, path);
+    }
+    // cópia um pouco mais clara e com contorno, para o mouse em cima
+    public static Bitmap Highlight(Bitmap card)
+    {
+        var lit = new Bitmap(card);
+        using (var g = Graphics.FromImage(lit))
+        using (var path = Mapping.Round((Rectangle)card.Tag, App.Px(6)))
+        using (var glow = new SolidBrush(Color.FromArgb(14, Color.White)))
+        using (var pen = new Pen(Color.FromArgb(90, Dark.On ? Color.White : Color.Black), 1.5f))
+        {
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            g.FillPath(glow, path);
+            g.DrawPath(pen, path);
+        }
+        return lit;
     }
     public static void Choose(IWin32Window owner, string dataDir, string rom)
     {

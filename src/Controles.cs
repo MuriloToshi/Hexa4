@@ -52,7 +52,7 @@ class Profile
     }
     public void Save(string dir)
     {
-        File.WriteAllLines(FileIn(dir), Players.SelectMany(x => new[] {
+        Saves.Write(FileIn(dir), Players.SelectMany(x => new[] {
             string.Join("|", new[] { x.Device.ToString(), x.Name, x.Dead.ToString(), x.Sens.ToString(), x.Pak.ToString() }),
             string.Join("|", x.Keys), string.Join("|", x.Pad) }).ToArray());
     }
@@ -77,6 +77,19 @@ class Profile
         }
         return r.Count == 0 ? "key(0,0)" : string.Join(" ", r.ToArray());
     }
+    // jogadores com um eixo do analógico preenchido de um jeito que o motor não aceita
+    public string[] BrokenSticks()
+    {
+        var r = new List<string>();
+        for (int n = 0; n < 4; n++)
+        {
+            if (Players[n].Device == -2) continue;
+            var b = Players[n].Binds;
+            if (Broken(b[16], b[17]) || Broken(b[14], b[15])) r.Add("Jogador " + (n + 1));
+        }
+        return r.ToArray();
+    }
+    static bool Broken(string low, string high) { return (low != "" || high != "") && Axis(low, high) == "key(0,0)"; }
     public string Args()
     {
         var a = new List<string>();
@@ -86,6 +99,14 @@ class Profile
             Action<string, object> set = (k, v) => a.Add("--set \"Input-SDL-Control" + (n + 1) + "[" + k + "]=" + v + "\"");
             if (p.Device == -2) { set("mode", 2); continue; }
             var b = p.Binds;
+            // controle escolhido sem nenhum botão: mapeamento automático nesse controle (modo 1)
+            if (p.Device >= 0 && b.All(x => x == ""))
+            {
+                set("version", "2.0"); set("mode", 1); set("device", p.Device);
+                set("name", p.Name.Replace("\"", "").Replace("\\", ""));
+                set("plugin", p.Pak == 1 ? 5 : p.Pak == 2 ? 1 : 2);
+                continue;
+            }
             int dead = 32768 * p.Dead / 100, peak = Math.Min(65535, 3276800 / Math.Max(50, p.Sens));
             set("version", "2.0"); set("mode", 0); set("device", p.Device);
             set("name", p.Device < 0 ? "Keyboard" : p.Name.Replace("\"", "").Replace("\\", ""));
@@ -120,20 +141,21 @@ class Mapping : Form
     [DllImport(SDL, CallingConvention = C)] static extern byte SDL_JoystickGetHat(IntPtr j, int i);
 
 
-    static readonly Color Back = Color.FromArgb(246, 246, 248), Field = Color.White;
+    static Color Back { get { return Dark.Bg; } }
+    static Color Field { get { return Dark.Field; } }
     // posição de cada botão no desenho, na mesma ordem dos atalhos
-    static readonly Point[] Spots = { new Point(262,108), new Point(238,84), new Point(175,205), new Point(175,72), new Point(75,28), new Point(275,28),
+    static readonly Point[] Spots = { new Point(262,108), new Point(238,84), new Point(175,205), new Point(175,72), new Point(88,16), new Point(262,16),
         new Point(290,46), new Point(290,78), new Point(274,62), new Point(306,62), new Point(65,50), new Point(65,90), new Point(45,70), new Point(85,70),
         new Point(175,112), new Point(175,158), new Point(152,135), new Point(198,135) };
 
     readonly Profile profile;
     readonly Button[] fields = new Button[18], tabs = new Button[4];
     readonly List<Control> editors = new List<Control>();
-    readonly ComboBox devices = Box(215, 46, 290), pak = Box(12, 46, 170);
+    readonly ComboBox devices = Box(312, 74, 274), pak = Box(32, 74, 180);
     readonly List<int> deviceIds = new List<int>();
-    readonly TrackBar dead = Bar(640, 62, 0, 50), sens = Bar(12, 420, 50, 150);
-    readonly Label deadText = Lbl("", 648, 42, 160), sensText = Lbl("", 16, 400, 200), info = Lbl("", 12, 470, 580);
-    readonly Panel art = new Panel { Left = 235, Top = 128, Width = 350, Height = 270 };
+    readonly TrackBar dead = Bar(793, 74, 0, 50), sens = Bar(42, 450, 50, 150);
+    readonly Label deadText = Lbl("", 770, 52, 216), sensText = Lbl("", 14, 427, 226), info = Lbl("", 12, 525, 760);
+    readonly Panel art = new Panel { Left = 325, Top = 166, Width = 350, Height = 270 };
     readonly Timer timer = new Timer { Interval = 33 };
     IntPtr joy;
     int current, index = -1, still;
@@ -141,6 +163,42 @@ class Mapping : Form
     int[] rest;
 
     Player P { get { return profile.Players[current]; } }
+
+    static Color Card { get { return Dark.Card; } }
+    static readonly Rectangle[] Cards = { new Rectangle(12, 46, 220, 66), new Rectangle(302, 46, 396, 66), new Rectangle(768, 46, 220, 66),
+        new Rectangle(12, 122, 230, 148), new Rectangle(12, 278, 230, 138), new Rectangle(12, 422, 230, 66),
+        new Rectangle(758, 122, 230, 148), new Rectangle(758, 278, 230, 72) };
+    static readonly string[] Titles = { "Acessório", "Controle", "", "Direcional digital", "Analógico", "", "Botões C", "" };
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        base.OnPaint(e);
+        var g = e.Graphics;
+        g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+        g.ScaleTransform(App.Zoom, App.Zoom);
+        using (var fill = new SolidBrush(Card))
+        using (var line = new Pen(Dark.Line))
+        using (var text = new SolidBrush(Dark.Fg))
+        using (var bold = new Font("Segoe UI", 12f, FontStyle.Bold, GraphicsUnit.Pixel))
+        using (var center = new StringFormat { Alignment = StringAlignment.Center })
+            for (int i = 0; i < Cards.Length; i++)
+            {
+                var r = Cards[i];
+                using (var path = Round(r, 8)) { g.FillPath(fill, path); g.DrawPath(line, path); }
+                g.DrawString(Titles[i], bold, text, new RectangleF(r.X, r.Y + 6, r.Width, 18), center);
+            }
+    }
+    public static System.Drawing.Drawing2D.GraphicsPath Round(Rectangle r, int radius)
+    {
+        var p = new System.Drawing.Drawing2D.GraphicsPath();
+        int d = radius * 2;
+        p.AddArc(r.X, r.Y, d, d, 180, 90);
+        p.AddArc(r.Right - d, r.Y, d, d, 270, 90);
+        p.AddArc(r.Right - d, r.Bottom - d, d, d, 0, 90);
+        p.AddArc(r.X, r.Bottom - d, d, d, 90, 90);
+        p.CloseFigure();
+        return p;
+    }
 
     static ComboBox Box(int x, int y, int w) { return new ComboBox { Left = x, Top = y, Width = w, DropDownStyle = ComboBoxStyle.DropDownList, BackColor = Field, ForeColor = Dark.Fg, FlatStyle = FlatStyle.Flat }; }
     static TrackBar Bar(int x, int y, int min, int max) { return new TrackBar { Left = x, Top = y, Width = 170, Minimum = min, Maximum = max, TickStyle = TickStyle.None, AutoSize = false, Height = 30 }; }
@@ -167,12 +225,12 @@ class Mapping : Form
         profile = Profile.Load(dataDir);
         Text = "Controles";
         ShowIcon = false;
-        ClientSize = new Size(820, 496);
+        ClientSize = new Size(1000, 560);
         FormBorderStyle = FormBorderStyle.FixedDialog;
         MaximizeBox = false; MinimizeBox = false;
         StartPosition = FormStartPosition.CenterParent;
         Font = new Font("Segoe UI", 9f);
-        BackColor = Back; ForeColor = Dark.Fg;
+        Dark.Apply(this);
         LoadLibrary(Path.Combine(engineDir, SDL));
 
         for (int i = 0; i < 4; i++)
@@ -182,14 +240,16 @@ class Mapping : Form
         }
         int[] left = { 10, 11, 12, 13, 14, 15, 16, 17 };
         string[] dirs = { "Cima", "Baixo", "Esq.", "Dir." };
-        Controls.Add(Lbl("Direcional digital", 12, 96, 200));
-        Controls.Add(Lbl("Analógico", 12, 236, 200));
-        for (int i = 0; i < 8; i++) Row(left[i], dirs[i % 4], 12, (i < 4 ? 118 : 258) + (i % 4) * 30, 42, 108);
-        Controls.Add(Lbl("Botões C", 602, 96, 200));
-        for (int i = 0; i < 4; i++) Row(6 + i, dirs[i], 602, 118 + i * 30, 42, 108);
-        Row(1, "B", 602, 258, 42, 108); Row(0, "A", 602, 288, 42, 108);
-        Row(4, "L", 225, 92, 16, 110); Row(5, "R", 420, 92, 16, 110);
-        Row(2, "Z", 215, 408, 16, 110); Row(3, "Start", 405, 408, 36, 100);
+        for (int i = 0; i < 8; i++) Row(left[i], dirs[i % 4], 22, (i < 4 ? 148 : 301) + (i % 4) * (i < 4 ? 29 : 28), 42, 108);
+        for (int i = 0; i < 4; i++) Row(6 + i, dirs[i], 768, 148 + i * 29, 42, 108);
+        Row(1, "B", 768, 286, 42, 108); Row(0, "A", 768, 318, 42, 108);
+        Row(4, "L", 262, 126, 16, 100); Row(5, "R", 564, 126, 16, 100);
+        Row(2, "Z", 270, 450, 16, 100); Row(3, "Start", 544, 450, 36, 100);
+        foreach (Control c in Controls)
+        {
+            var at = new Point(c.Left + 1, c.Top + 1);
+            if (c is Label && Cards.Any(r => r.Contains(at))) c.BackColor = Card;
+        }
 
         pak.Items.AddRange(new object[] { "Memory Pak", "Rumble Pak", "Sem acessório" });
         pak.SelectedIndexChanged += (s, e) => { if (!loading) P.Pak = pak.SelectedIndex; };
@@ -199,23 +259,34 @@ class Mapping : Form
         art.Paint += (s, e) => Draw(e.Graphics);
         art.MouseClick += (s, e) =>
         {
+            float x = e.X / App.Zoom, y = e.Y / App.Zoom;
             for (int i = 0; i < 18; i++)
-                if (Math.Abs(e.X - Spots[i].X) < 12 && Math.Abs(e.Y - Spots[i].Y) < 12) { Begin(i, false, false); return; }
+                if (Math.Abs(x - Spots[i].X) < 12 && Math.Abs(y - Spots[i].Y) < 12) { Begin(i, false, false); return; }
         };
         Controls.AddRange(new Control[] { pak, devices, dead, sens, deadText, sensText, info, art });
-        Btn("Atualizar", 515, 44, 90, () => { index = -1; SDL_Quit(); Scan(); });
-        editors.Add(Btn("Configurar tudo", 640, 340, 160, () => Begin(0, true, false)));
-        editors.Add(Btn("Restaurar / limpar", 640, 372, 160, () =>
+        dead.BackColor = sens.BackColor = deadText.BackColor = sensText.BackColor = Card;
+        deadText.TextAlign = sensText.TextAlign = ContentAlignment.TopCenter;
+        Btn("Atualizar", 596, 72, 90, () => { index = -1; SDL_Quit(); Scan(); });
+        editors.Add(Btn("Configurar tudo", 758, 362, 230, () => Begin(0, true, false)));
+        editors.Add(Btn("Restaurar / limpar", 758, 394, 230, () =>
         {
             index = -1;
             if (P.Device == -1) P.Keys = new Player().Keys; else P.Pad = new Player().Pad;
             Show_();
         }));
-        Btn("OK", 620, 460, 86, () => { profile.Save(dataDir); Close(); });
-        CancelButton = Btn("Cancelar", 714, 460, 86, Close);
+        Btn("OK", 802, 518, 90, () =>
+        {
+            var broken = profile.BrokenSticks();
+            if (broken.Length > 0 && MessageBox.Show(this, "Analógico incompleto: " + string.Join(", ", broken) +
+                ".\nAs duas direções de cada eixo precisam ser do mesmo tipo (duas teclas, dois botões ou dois eixos). Do contrário, o eixo não funciona.\n\nSalvar mesmo assim?",
+                "Hexa4", MessageBoxButtons.YesNo) != DialogResult.Yes) return;
+            profile.Save(dataDir); Close();
+        });
+        CancelButton = Btn("Cancelar", 898, 518, 90, Close);
         timer.Tick += (s, e) => Poll();
         timer.Start();
         FormClosed += (s, e) => { timer.Dispose(); SDL_Quit(); };
+        Scale(new SizeF(App.Zoom, App.Zoom));
         Scan();
     }
 
@@ -245,6 +316,7 @@ class Mapping : Form
         joy = IntPtr.Zero;
         if (P.Device < 0 || P.Device >= SDL_NumJoysticks()) return;
         joy = SDL_JoystickOpen(P.Device);
+        if (joy == IntPtr.Zero) return;   // controle desconectado no meio do caminho
         P.Name = Marshal.PtrToStringAnsi(SDL_JoystickName(joy)).Replace("|", "");
     }
     void Show_()
@@ -252,9 +324,11 @@ class Mapping : Form
         for (int i = 0; i < 4; i++) { tabs[i].BackColor = i == current ? Dark.Hi : Field; tabs[i].ForeColor = i == current ? Color.White : Dark.Fg; }
         for (int i = 0; i < 18; i++) fields[i].Text = string.Join(", ", P.Binds[i].Replace("hat(0 ", "hat(").Split(new[] { ") " }, StringSplitOptions.RemoveEmptyEntries).Select(Nice).ToArray());
         foreach (var c in editors) c.Enabled = P.Device != -2;
+        pak.Enabled = P.Device != -2;
         deadText.Text = "Zona morta: " + P.Dead + "%";
         sensText.Text = "Sensibilidade: " + P.Sens + "%";
-        info.Text = P.Device == -2 ? "Automático: escolha um controle ou o teclado para personalizar." : "Clique em um campo ou no desenho. + adiciona um segundo atalho.";
+        info.Text = P.Device == -2 ? "Automático: escolha um controle ou o teclado para personalizar." : P.Device >= 0 && P.Pad.All(b => b == "") ? "Sem botões definidos: será usado o mapeamento automático."
+            : "Clique em um campo ou no desenho. + adiciona um segundo atalho.";
         art.Invalidate();
     }
     static string Nice(string spec)
@@ -266,27 +340,73 @@ class Mapping : Form
         if (p[0] == "axis") return "Eixo " + p[1];
         return "Cruz " + p[1].Replace("0 ", "").Replace("Up", "cima").Replace("Down", "baixo").Replace("Left", "esq.").Replace("Right", "dir.");
     }
+    // desenho do controle; as posições dos botões seguem a lista Spots
     void Draw(Graphics g)
     {
         g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+        g.ScaleTransform(App.Zoom, App.Zoom);
         Action<Brush, int, int, int> dot = (b, x, y, r) => g.FillEllipse(b, x - r, y - r, r * 2, r * 2);
-        using (var body = new SolidBrush(Color.FromArgb(185, 185, 185)))
-        using (var dark = new SolidBrush(Color.FromArgb(85, 85, 85)))
+        using (var edge = new Pen(Color.FromArgb(80, 82, 88), 2))
+        using (var body = new SolidBrush(Color.FromArgb(188, 189, 193)))
+        using (var soft = new SolidBrush(Color.FromArgb(166, 167, 172)))
+        using (var dark = new SolidBrush(Color.FromArgb(78, 80, 86)))
+        using (var light = new SolidBrush(Color.FromArgb(150, 152, 158)))
+        using (var ink = new SolidBrush(Color.FromArgb(40, 40, 44)))
+        using (var yellow = new SolidBrush(Color.FromArgb(240, 195, 20)))
         using (var mark = new Pen(Dark.Red, 3))
+        using (var bold = new Font("Segoe UI", 12f, FontStyle.Bold, GraphicsUnit.Pixel))
+        using (var small = new Font("Segoe UI", 7f, FontStyle.Bold, GraphicsUnit.Pixel))
+        using (var center = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center })
         {
-            g.FillClosedCurve(body, new[] { new Point(60,30), new Point(120,18), new Point(175,14), new Point(230,18), new Point(290,30), new Point(330,80), new Point(345,200),
-                new Point(318,240), new Point(285,215), new Point(255,142), new Point(215,142), new Point(202,245), new Point(175,262), new Point(148,245), new Point(135,142),
-                new Point(95,142), new Point(65,215), new Point(32,240), new Point(5,200), new Point(20,80) }, System.Drawing.Drawing2D.FillMode.Winding, 0.35f);
-            dot(Brushes.Gainsboro, 65, 70, 34);
-            g.FillRectangle(dark, 56, 42, 18, 56); g.FillRectangle(dark, 37, 61, 56, 18);
-            dot(Brushes.Firebrick, 175, 72, 12);
-            dot(Brushes.SeaGreen, 238, 84, 13); dot(Brushes.RoyalBlue, 262, 108, 13);
-            for (int i = 6; i < 10; i++) dot(Brushes.Goldenrod, Spots[i].X, Spots[i].Y, 9);
-            dot(Brushes.DarkGray, 175, 135, 32); dot(dark, 175, 135, 18); dot(Brushes.Gray, 175, 135, 11);
-            g.FillRectangle(dark, 162, 188, 26, 36);
-            g.DrawString("Z", Font, Brushes.White, 169, 197);
-            g.DrawString("L", Font, Brushes.Black, 70, 20); g.DrawString("R", Font, Brushes.Black, 270, 20);
-            g.DrawString("B", Font, Brushes.White, 232, 76); g.DrawString("A", Font, Brushes.White, 256, 100);
+            Action<string, Font, Brush, int, int> write = (t, f, b, x, y) => g.DrawString(t, f, b, new RectangleF(x - 20, y - 10, 40, 20), center);
+            Action<int, int, int, int, int, Brush> arrow = (x, y, dx, dy, r, b) =>
+                g.FillPolygon(b, new[] { new Point(x + dx * r, y + dy * r), new Point(x - dx * r + dy * r, y - dy * r + dx * r), new Point(x - dx * r - dy * r, y - dy * r - dx * r) });
+
+            // formato de três pontas do controle original; metade direita, espelhada para a esquerda
+            int[] half = { 175,18, 215,18, 250,19, 276,25,  312,33, 332,58, 335,94,  340,135, 350,188, 346,216,  343,242, 318,249, 304,233,
+                           286,211, 274,166, 252,148,  238,136, 216,139, 212,160,  207,188, 205,222, 201,242,  198,259, 188,265, 175,265 };
+            using (var shape = new System.Drawing.Drawing2D.GraphicsPath())
+            using (var shoulder = new System.Drawing.Drawing2D.GraphicsPath())
+            {
+                // gatilhos L e R curvos, atrás do corpo
+                shoulder.AddBezier(226, 24, 242, 2, 296, 6, 318, 46);
+                shoulder.CloseFigure();
+                g.FillPath(soft, shoulder); g.DrawPath(edge, shoulder);
+                var state = g.Save();
+                g.TranslateTransform(350, 0); g.ScaleTransform(-1, 1);
+                g.FillPath(soft, shoulder); g.DrawPath(edge, shoulder);
+                g.Restore(state);
+
+                Func<int, int, Point> at = (k, side) => new Point(side > 0 ? half[k * 2] : 350 - half[k * 2], half[k * 2 + 1]);
+                int parts = (half.Length / 2) / 4;
+                for (int n = 0; n < parts; n++) shape.AddBezier(at(n * 4, 1), at(n * 4 + 1, 1), at(n * 4 + 2, 1), at(n * 4 + 3, 1));
+                for (int n = parts - 1; n >= 0; n--) shape.AddBezier(at(n * 4 + 3, -1), at(n * 4 + 2, -1), at(n * 4 + 1, -1), at(n * 4, -1));
+                shape.CloseFigure();
+                g.FillPath(body, shape); g.DrawPath(edge, shape);
+            }
+
+            // direcional com setas
+            dot(soft, 65, 70, 36);
+            g.FillRectangle(dark, 55, 40, 20, 60); g.FillRectangle(dark, 35, 60, 60, 20);
+            arrow(65, 48, 0, -1, 5, light); arrow(65, 92, 0, 1, 5, light); arrow(43, 70, -1, 0, 5, light); arrow(87, 70, 1, 0, 5, light);
+
+            dot(Brushes.Firebrick, 175, 72, 14); write("START", small, Brushes.White, 175, 72);
+            dot(Brushes.SeaGreen, 238, 84, 13); write("B", bold, Brushes.White, 238, 84);
+            dot(Brushes.RoyalBlue, 262, 108, 13); write("A", bold, Brushes.White, 262, 108);
+
+            dot(soft, 290, 62, 30);
+            for (int i = 6; i < 10; i++) dot(yellow, Spots[i].X, Spots[i].Y, 9);
+            arrow(290, 46, 0, -1, 4, ink); arrow(290, 78, 0, 1, 4, ink); arrow(274, 62, -1, 0, 4, ink); arrow(306, 62, 1, 0, 4, ink);
+            write("C", bold, ink, 290, 62);
+
+            // analógico com a trava de oito lados
+            dot(soft, 175, 135, 34);
+            var gate = Enumerable.Range(0, 8).Select(i => new Point(175 + (int)Math.Round(21 * Math.Cos(i * Math.PI / 4)), 135 + (int)Math.Round(21 * Math.Sin(i * Math.PI / 4)))).ToArray();
+            g.FillPolygon(dark, gate);
+            dot(light, 175, 135, 13); g.DrawEllipse(edge, 168, 128, 14, 14);
+
+            g.FillRectangle(dark, 160, 188, 30, 36); write("Z", bold, Brushes.White, 175, 206);
+            write("L", bold, ink, 88, 16); write("R", bold, ink, 262, 16);
             if (index >= 0) g.DrawEllipse(mark, Spots[index].X - 13, Spots[index].Y - 13, 26, 26);
         }
     }

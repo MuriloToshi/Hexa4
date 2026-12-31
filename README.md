@@ -72,6 +72,6 @@ Achou um problema? Abra uma [issue](../../issues) contando o que aconteceu e ane
 
 ## Créditos e licenças
 
-A emulação é feita pelo [Mupen64Plus](https://github.com/mupen64plus), distribuído sob a GPL. As licenças dos componentes estão em [`motor/doc`](motor/doc).
+A emulação é feita pelo [Mupen64Plus](https://github.com/mupen64plus), distribuído sob a GPL. O vídeo padrão é o [GLideN64](https://github.com/gonetz/GLideN64), também sob a GPL. As licenças dos componentes estão em [`motor/doc`](motor/doc).
 
 O Hexa4 é um projeto independente, sem vínculo, patrocínio ou aprovação da Nintendo. "Nintendo" e "Nintendo 64" são marcas de seus respectivos donos.

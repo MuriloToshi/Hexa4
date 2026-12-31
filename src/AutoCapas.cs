@@ -128,7 +128,7 @@ static class AutoCovers
                 else { missing++; log.Add("Sem capa: " + string.Join(" | ", names)); }
             }
             File.WriteAllLines(Path.Combine(dataDir, "capas_log.txt"), log.ToArray());
-            e.Result = L.T("Capas baixadas: ") + found + L.T(". Não encontradas: ") + missing + ".";
+            e.Result = found + missing == 0 ? null : L.T("Capas baixadas: ") + found + L.T(". Não encontradas: ") + missing + ".";   // nada a fazer: fica a contagem de jogos
         };
         worker.RunWorkerCompleted += (s, e) =>
         {

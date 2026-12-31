@@ -48,7 +48,8 @@ class Dark : ToolStripProfessionalRenderer
     static void TitleBar(IntPtr window) { int yes = 1; DwmSetWindowAttribute(window, 20, ref yes, 4); }
     static void Paint(ToolStripItemRenderEventArgs e) { var on = e.Item is ToolStripButton && ((ToolStripButton)e.Item).Checked;
         using (var b = new SolidBrush(e.ToolStrip.Name == "side" ? (on || e.Item.Selected && e.Item.Enabled ? Pal.SideHover : Pal.Side)
-            : on || e.Item.Selected && e.Item.Enabled ? Soft : e.Item.IsOnDropDown ? Alt : Bg)) e.Graphics.FillRectangle(b, new Rectangle(Point.Empty, e.Item.Size)); }
+            : on || e.Item.Selected && e.Item.Enabled ? Soft : e.Item.IsOnDropDown ? Alt : Bg)) e.Graphics.FillRectangle(b, new Rectangle(Point.Empty, e.Item.Size));
+        if (on && e.ToolStrip.Name == "side") using (var p = new Pen(Yellow, 2)) e.Graphics.DrawRectangle(p, 1, 1, e.Item.Width - 3, e.Item.Height - 3); }
     static readonly Color StatusBg = Color.FromArgb(24, 25, 29), StatusFg = Color.FromArgb(180, 183, 192);
     protected override void OnRenderToolStripBackground(ToolStripRenderEventArgs e) { e.Graphics.Clear(e.ToolStrip.Name == "side" ? Pal.Side : e.ToolStrip is StatusStrip && On ? StatusBg : e.ToolStrip.IsDropDown ? Alt : Bg); }
     protected override void OnRenderToolStripBorder(ToolStripRenderEventArgs e)
@@ -187,6 +188,19 @@ class App : Form
         covers.ForeColor = Dark.Fg;
         covers.ContextMenuStrip = context;
         covers.ItemActivate += (s, e) => Play();
+        // clicar no fundo desmarcava o jogo: devolve a marca ao último escolhido
+        Game picked = null;
+        covers.SelectedIndexChanged += (s, e) =>
+        {
+            if (covers.SelectedItems.Count > 0) { picked = covers.SelectedItems[0].Tag as Game; return; }
+            if (!IsHandleCreated) return;
+            BeginInvoke((Action)(() =>
+            {
+                if (covers.SelectedItems.Count > 0 || covers.Items.Count == 0) return;
+                var back = covers.Items.Cast<ListViewItem>().FirstOrDefault(it => it.Tag == picked) ?? covers.Items[0];
+                back.Selected = true;
+            }));
+        };
         covers.KeyDown += (s, e) => { if (e.KeyCode == Keys.Delete) RemoveSelected(); };
         showCovers = !File.Exists(ViewFile);
         covers.Visible = showCovers;
@@ -206,9 +220,6 @@ class App : Form
         scanner.DoWork += (s, e) => e.Result = Scan((string)e.Argument);
         scanner.RunWorkerCompleted += ScanDone;
 
-        // linha que separa a barra da grade (entra antes da barra para ficar embaixo dela)
-        Controls.Add(new Panel { Dock = DockStyle.Top, Height = Px(Pal.Colored ? 2 : 1), BackColor = Pal.Detail });
-
         // barra de ícones
         var bar = new ToolStrip { GripStyle = ToolStripGripStyle.Hidden, ImageScalingSize = new Size(Px(32), Px(32)), Padding = new Padding(Px(6), Px(4), Px(6), Px(4)) };
         // botões na lateral; busca e grade/lista ficam na faixa de cima
@@ -225,6 +236,7 @@ class App : Form
         side.Items.Add(new ToolStripSeparator());
         lightButton = Tool(L.T("PC fraco"), "light", ToggleLight);
         lightButton.Checked = File.Exists(LightFile);
+        ShowLight();
         lightButton.ToolTipText = "Ajustes leves: vídeo Rice, 640x480 e pulo de quadros";
         side.Items.Add(lightButton);
         side.Items.Add(Tool(L.T("Gráficos"), "gfx", GraphicsDialog));
@@ -234,7 +246,16 @@ class App : Form
         viewButton.ToolTipText = L.T("Alternar entre capas e lista");
         bar.Items.Add(viewButton);
         search.Alignment = ToolStripItemAlignment.Right;
-        search.BorderStyle = BorderStyle.FixedSingle;
+        search.BorderStyle = BorderStyle.None;   // a borda do Windows era coberta pela lupa e pela dica
+        search.Margin = new Padding(Px(10), Px(8), Px(14), Px(8));
+        Shown += (s, e) => bar.Invalidate(true);   // a caixa muda de lugar depois da primeira pintura
+        bar.Paint += (s, e) =>
+        {
+            if (search.TextBox.Width < Px(20)) return;   // ainda sem tamanho
+            var box = Rectangle.Inflate(search.TextBox.Bounds, Px(6), Px(5));
+            using (var fill = new SolidBrush(Dark.Field)) e.Graphics.FillRectangle(fill, box);
+            using (var line = new Pen(Dark.Line)) e.Graphics.DrawRectangle(line, box);
+        };
         search.AutoSize = false;
         search.Width = Px(180);
         search.ToolTipText = L.T("Buscar jogo");
@@ -273,7 +294,7 @@ class App : Form
         search.TextChanged += (s, e) => { hint.Visible = search.Text.Length == 0; clear.Visible = search.Text.Length > 0; };
         Controls.Add(bar);
 
-        Controls.Add(new Panel { Dock = DockStyle.Left, Width = Px(Pal.Colored ? 3 : 1), BackColor = Pal.Detail });
+        Controls.Add(new Panel { Dock = DockStyle.Left, Width = Px(1), BackColor = Pal.Detail });
         Controls.Add(side);
 
         // menus
@@ -628,7 +649,7 @@ var item = covers.Items.Add(new ListViewItem((g.Fav ? "★ " : "") + title) { Ta
             art.Offset(x, cell.Y);
             g.SmoothingMode = SmoothingMode.AntiAlias;
             using (var path = Mapping.Round(art, Px(6)))
-            using (var pen = new Pen(Pal.Select, Px(3))) g.DrawPath(pen, path);
+            using (var pen = new Pen(Pal.Id == 0 ? Dark.Yellow : Pal.Select, Px(4))) g.DrawPath(pen, path);
         }
         TextRenderer.DrawText(g, e.Item.Text, covers.Font, new Rectangle(cell.X, cell.Y + card.Height + Px(4), cell.Width, Px(24)), Dark.Fg,
             TextFormatFlags.HorizontalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
@@ -694,7 +715,7 @@ var item = covers.Items.Add(new ListViewItem((g.Fav ? "★ " : "") + title) { Ta
             downloading = false;
             if (IsDisposed) return;
             Fill();
-            if (engine == null) status.Text = message;
+            if (engine == null && message != null) status.Text = message;
             if (downloadAgain) { downloadAgain = false; DownloadCovers(); }
         });
     }
@@ -753,9 +774,11 @@ var item = covers.Items.Add(new ListViewItem((g.Fav ? "★ " : "") + title) { Ta
             catch (UnauthorizedAccessException) { }
     }
     string LightFile { get { return Path.Combine(dataDir, "pc_fraco.txt"); } }
+    void ShowLight() { lightButton.Text = L.T("PC fraco") + (lightButton.Checked ? " ✓" : ""); }
     void ToggleLight()
     {
         lightButton.Checked = !lightButton.Checked;
+        ShowLight();
         Directory.CreateDirectory(dataDir);
         if (lightButton.Checked) File.WriteAllText(LightFile, ""); else File.Delete(LightFile);
         status.Text = lightButton.Checked ? L.T("Modo PC fraco ligado. Vale a partir da próxima partida.") : L.T("Modo PC fraco desligado.");

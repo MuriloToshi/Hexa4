@@ -255,8 +255,12 @@ static class Covers
                     using (var img = Image.FromFile(file))
                     {
                         // folga de 3 px para o contorno do destaque
-                        var scale = Math.Min((float)(Width - 6) / img.Width, (float)(Height - 10) / img.Height);
-                        int w = Math.Max(1, (int)(img.Width * scale)), h = Math.Max(1, (int)(img.Height * scale));
+                        int boxW = Width - 6, boxH = Height - 10;
+                        // formato parecido com o da caixa: preenche tudo (corta um pouco) para as capas ficarem iguais
+                        var shape = (float)img.Width / img.Height / ((float)boxW / boxH);
+                        bool fill = shape > 0.85f && shape < 1.18f;
+                        var scale = fill ? Math.Max((float)boxW / img.Width, (float)boxH / img.Height) : Math.Min((float)boxW / img.Width, (float)boxH / img.Height);
+                        int w = fill ? boxW : Math.Max(1, (int)(img.Width * scale)), h = fill ? boxH : Math.Max(1, (int)(img.Height * scale));
                         var art = new Rectangle((Width - w) / 2, (Height - 4 - h) / 2, w, h);
                         Shadow(g, art);
                         // pintar com pincel de textura deixa a borda arredondada suave
@@ -266,7 +270,8 @@ static class Covers
                             {
                                 sg.InterpolationMode = InterpolationMode.HighQualityBicubic;
                                 sg.PixelOffsetMode = PixelOffsetMode.HighQuality;
-                                sg.DrawImage(img, 0, 0, w, h);
+                                float dw = img.Width * scale, dh = img.Height * scale;
+                                sg.DrawImage(img, (w - dw) / 2, (h - dh) / 2, dw, dh);
                             }
                             using (var brush = new TextureBrush(small))
                             using (var path = Mapping.Round(art, App.Px(6)))

@@ -1,0 +1,17 @@
+Código-fonte dos componentes distribuídos em motor\
+
+https://github.com/mupen64plus/mupen64plus-core/tree/2.6.0
+https://github.com/mupen64plus/mupen64plus-ui-console/tree/2.6.0
+https://github.com/mupen64plus/mupen64plus-video-rice/tree/2.6.0
+https://github.com/mupen64plus/mupen64plus-video-glide64mk2/tree/2.6.0
+https://github.com/mupen64plus/mupen64plus-audio-sdl/tree/2.6.0
+https://github.com/mupen64plus/mupen64plus-input-sdl/tree/2.6.0
+https://github.com/mupen64plus/mupen64plus-rsp-hle/tree/2.6.0
+https://github.com/mupen64plus/mupen64plus-rsp-cxd4/tree/2.6.0
+
+GLideN64 (build a04081a): https://github.com/gonetz/GLideN64/tree/a04081a
+SDL2 2.26.3: https://github.com/libsdl-org/SDL/tree/release-2.26.3
+SDL2_net: https://github.com/libsdl-org/SDL_net
+zlib 1.2.13: https://github.com/madler/zlib/tree/v1.2.13
+libpng 1.6.39: https://github.com/pnggroup/libpng/tree/v1.6.39
+FreeType: https://freetype.org

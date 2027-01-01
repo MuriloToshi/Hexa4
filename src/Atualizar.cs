@@ -19,11 +19,11 @@ static class Updates
             try
             {
                 var file = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "VERSION");
-                var value = File.Exists(file) ? File.ReadAllText(file).Trim() : "1.9.3";
+                var value = File.Exists(file) ? File.ReadAllText(file).Trim() : "1.9.4";
                 Version parsed;
-                return Version.TryParse(value, out parsed) ? parsed.ToString() : "1.9.3";
+                return Version.TryParse(value, out parsed) ? parsed.ToString() : "1.9.4";
             }
-            catch { return "1.9.3"; }
+            catch { return "1.9.4"; }
         }
     }
     const string Api = "https://api.github.com/repos/MuriloToshi/Hexa4/releases?per_page=30";

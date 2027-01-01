@@ -53,7 +53,7 @@ partial class App
             d.Controls.Add(new Label
             {
                 Text = L.T("Os perfis não modificam a ROM nem ativam salto de quadros; o antigo Modo desempenho continua sendo uma opção separada."),
-                Left = 18, Top = 303, Width = 484, Height = 30, AutoSize = false,
+                Left = 18, Top = 303, Width = 484, Height = 50, AutoSize = false,
                 ForeColor = Dark.Fg
             });
 

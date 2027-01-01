@@ -28,7 +28,7 @@ F12: screenshot
 Alt+Enter: toggle fullscreen
 Hold Esc: safely save and quit
 
-Save/load function keys can be customized in Emulation > Save hotkeys. The overlay and screenshot shortcuts are reserved.
+Save/load function keys can be customized in Emulation > Save-state hotkeys. The overlay and screenshot shortcuts are reserved.
 
 SAVES AND CAPTURES
 Save states and backups are managed from the Emulation menu. The screenshot gallery is available from the same menu. Your personal data, saves, covers, and settings are stored in the dados folder. Keep that folder when updating Hexa4.

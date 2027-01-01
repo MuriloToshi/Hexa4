@@ -1,4 +1,4 @@
-name: Compilar
+name: Build Hexa4
 
 on:
   push:
@@ -11,25 +11,27 @@ permissions:
 
 jobs:
   windows:
+    name: Build Windows x64
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Compilar o Hexa4.exe
+      - name: Compile Hexa4.exe
         shell: cmd
         run: |
           %WINDIR%\Microsoft.NET\Framework64\v4.0.30319\csc.exe /nologo /target:winexe /platform:x64 /optimize+ /win32icon:hexa4.ico /out:Hexa4.exe /r:System.IO.Compression.dll /r:System.IO.Compression.FileSystem.dll src\*.cs
-      - name: Montar o pacote
+      - name: Assemble package
         shell: pwsh
         run: |
-          New-Item -ItemType Directory pacote | Out-Null
-          Copy-Item Hexa4.exe, LEIAME.txt -Destination pacote
-          Copy-Item motor -Destination pacote -Recurse
+          New-Item -ItemType Directory package | Out-Null
+          Copy-Item Hexa4.exe, LEIAME.txt -Destination package
+          Rename-Item package\LEIAME.txt README.txt
+          Copy-Item motor -Destination package -Recurse
       - uses: actions/upload-artifact@v4
         with:
           name: Hexa4-windows-x64
-          path: pacote
+          path: package
 
-  publicar:
+  publish:
     needs: windows
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     runs-on: ubuntu-latest
@@ -41,16 +43,16 @@ jobs:
         with:
           name: Hexa4-windows-x64
           path: Hexa4
-      - name: Publicar a versão do arquivo VERSION, se ainda não existir
+      - name: Publish version from VERSION if it does not exist
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          versao="v$(tr -d '[:space:]' < VERSION)"
-          if gh release view "$versao" >/dev/null 2>&1; then
-            echo "$versao já foi publicada."
+          version="v$(tr -d '[:space:]' < VERSION)"
+          if gh release view "$version" >/dev/null 2>&1; then
+            echo "$version already exists."
             exit 0
           fi
-          zip -r "Hexa4-$versao-windows-x64.zip" Hexa4
-          gh release create "$versao" "Hexa4-$versao-windows-x64.zip" \
-            --target "$GITHUB_SHA" --prerelease --title "Hexa4 $versao (teste)" \
-            --notes "Extraia o zip inteiro e abra o Hexa4.exe. Versão de teste. O Hexa4 é apenas um emulador e não fornece ROMs nem jogos."
+          zip -r "Hexa4-$version-windows-x64.zip" Hexa4
+          gh release create "$version" "Hexa4-$version-windows-x64.zip" \
+            --target "$GITHUB_SHA" --prerelease --title "Hexa4 $version (preview)" \
+            --notes "Extract the entire archive and run Hexa4.exe. Preview build. Hexa4 is an emulator frontend only and does not provide ROMs or games."

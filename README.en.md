@@ -3,7 +3,7 @@
   English project overview
 -->
 <p align="center">
-  <img src="assets/icone.png" width="132" alt="Hexa4 app icon">
+  <img src="assets/icone-pequeno.svg" width="132" alt="Hexa4 app icon">
 </p>
 
 <h1 align="center">Hexa4</h1>
@@ -12,7 +12,7 @@
   A polished Nintendo 64 emulator frontend for Windows.
 </p>
 <p align="center">
-  <a href="https://github.com/MuriloToshi/Hexa4/releases"><img src="https://img.shields.io/github/v/release/MuriloToshi/Hexa4?display_name=tag&style=for-the-badge&color=2563eb" alt="Latest release"></a>
+  <a href="https://github.com/MuriloToshi/Hexa4/releases"><img src="https://img.shields.io/github/v/release/MuriloToshi/Hexa4?include_prereleases&display_name=tag&style=for-the-badge&color=2563eb" alt="Latest release"></a>
   <img src="https://img.shields.io/badge/platform-Windows%20x64-111827?style=for-the-badge" alt="Windows x64">
   <img src="https://img.shields.io/badge/language-English%20%7C%20Portugu%C3%AAs%20%7C%20Espa%C3%B1ol-111827?style=for-the-badge" alt="Languages">
   <a href="https://github.com/MuriloToshi/Hexa4/actions/workflows/compilar.yml"><img src="https://img.shields.io/github/actions/workflow/status/MuriloToshi/Hexa4/compilar.yml?branch=main&style=for-the-badge&label=build" alt="Build status"></a>

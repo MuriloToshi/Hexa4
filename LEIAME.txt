@@ -1,20 +1,56 @@
-﻿HEXA4 - emulador de Nintendo 64 (Windows 64 bits)
+HEXA4 — NINTENDO 64 EMULATOR FRONTEND FOR WINDOWS
 
-IMPORTANTE: o Hexa4 é apenas um emulador. Ele NÃO fornece ROMs nem jogos.
-Use somente cópias que você tem o direito de usar.
+IMPORTANT: Hexa4 is an emulator frontend only. It does NOT include or provide ROMs or games.
+Use only game copies you are legally entitled to use.
 
-1. Extraia o .zip inteiro para uma pasta (ex.: Documentos).
-2. Abra o Hexa4.exe, clique em Abrir, escolha o jogo e clique em Jogar.
-   (Se baixou o código-fonte, execute compilar.bat antes.)
+GET STARTED
+1. Extract the entire ZIP archive into a folder.
+2. Run Hexa4.exe.
+3. Choose English in the language selector.
+4. Add your own legally obtained N64 game files to the library.
 
-Se o Windows mostrar "O Windows protegeu o computador", é porque o programa
-não tem assinatura digital: Mais informações > Executar assim mesmo.
+Keep the complete folder together. The motor folder and supporting DLLs must remain beside Hexa4.exe.
 
-Tela preta ou jogo que não abre? Em Gráficos > Vídeo, escolha glide64mk2.
+LIBRARY
+Search and filter your games by region, collection, and genre. Use the context menu to add or remove favorites, pin games, edit covers, or set a custom background. The game details page stores developer, year, genre, collection, and notes.
 
-Durante o jogo: segure Esc para sair, Alt+Enter tela cheia, F5 salva, F7 carrega.
-Saves ficam em dados\saves. Erros ficam em dados\registro.txt.
+AUTOMATIC ROM SCANNER
+Open File > Automatic scanner > Monitor ROM folder to select a folder. Hexa4 scans subfolders and watches for newly added ROM files. Use Scan now to run another scan, or disable monitoring from the same menu.
 
-Motor: Mupen64Plus 2.6.0 (GPL), licenças em motor\doc. Código-fonte:
-https://github.com/mupen64plus
-Sem vínculo com a Nintendo.
+IN-GAME OVERLAY
+Press Shift+Tab during gameplay to open the quick overlay above the game. Use it for save states, slots, screenshots, and game actions. Press Shift+Tab or Esc to close it and return to the game.
+
+DEFAULT SHORTCUTS
+Shift+Tab: open/close quick overlay
+F5: save state
+F7: load state
+F12: screenshot
+Alt+Enter: toggle fullscreen
+Hold Esc: safely save and quit
+
+Save/load function keys can be customized in Emulation > Save hotkeys. The overlay and screenshot shortcuts are reserved.
+
+SAVES AND CAPTURES
+Save states and backups are managed from the Emulation menu. The screenshot gallery is available from the same menu. Your personal data, saves, covers, and settings are stored in the dados folder. Keep that folder when updating Hexa4.
+
+GRAPHICS
+The bundled graphics path is Mupen64Plus + GLideN64/OpenGL. Advanced GLideN64 settings include internal framebuffer scaling, MSAA/FXAA, anisotropic filtering, texture filtering, 2D alignment, and HD texture-pack paths.
+ParaLLEl-RDP/RSP with Vulkan is not included; it requires a compatible Libretro/RetroArch core and Vulkan integration.
+
+TROUBLESHOOTING
+If a game opens to a black screen or fails to start, try selecting glide64mk2 in Options > Graphics > Video.
+If Windows displays a SmartScreen warning, note that the application is unsigned. Only run software from a source you trust.
+
+UPDATING WITHOUT LOSING DATA
+1. Close Hexa4.
+2. Back up the dados folder.
+3. Extract the new package and replace application files.
+4. Do not delete the dados folder.
+
+ENGINE AND LICENSES
+Emulation: Mupen64Plus 2.6.0 (GPL).
+Default video plugin: GLideN64 (GPL).
+Component license texts are in motor/doc.
+Hexa4 application source is licensed under GPL-2.0-or-later (LICENSE).
+
+Hexa4 is an independent project, not affiliated with or endorsed by Nintendo.

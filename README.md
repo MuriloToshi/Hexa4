@@ -118,7 +118,7 @@ Keep the whole extracted folder together: the emulator engine and its supporting
 
 The RetroArch backend also maps **P** to pause and **F1** to its own menu.
 
-Save/load function keys can be customized in **Emulation → Save hotkeys**. The overlay shortcut and screenshot key are reserved.
+Save/load function keys can be customized in **Emulation → Save-state hotkeys**. The overlay shortcut and screenshot key are reserved.
 
 ## Build from source
 

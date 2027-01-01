@@ -1,60 +1,64 @@
-﻿<!DOCTYPE html>
-<html lang="pt-BR">
+<!doctype html>
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Hexa4 — emulador de Nintendo 64 para Windows</title>
-<meta name="description" content="Emulador de Nintendo 64 para Windows, em português. Não fornece ROMs nem jogos.">
-<link rel="icon" href="icone.svg">
+<meta name="theme-color" content="#10131b">
+<title>Hexa4 — Nintendo 64, beautifully organized</title>
+<meta name="description" content="A polished Nintendo 64 emulator frontend for Windows. Organize your library, customize controls, play with Transfer Pak, manage saves, and jump into your games.">
+<link rel="icon" href="icone.svg" type="image/svg+xml">
 <style>
-:root{--azul:#0b4fc4;--claro:#3d9bff;--amarelo:#ffd60a;--vermelho:#ff3b30;--tinta:#14161c;--fundo:#f5f5f7}
-*{box-sizing:border-box;margin:0;padding:0}
-html{scroll-behavior:smooth}
-body{font:17px/1.55 -apple-system,"Segoe UI",system-ui,sans-serif;background:var(--fundo);color:var(--tinta)}
-header{background:linear-gradient(var(--claro),var(--azul));color:#fff;text-align:center;padding:56px 20px 72px;border-bottom:6px solid var(--vermelho)}
-header img{width:min(190px,45vw)}
-h1{font-size:clamp(48px,11vw,84px);line-height:1.05;letter-spacing:-.03em}
-header p{max-width:34ch;margin:8px auto 26px;font-size:20px}
-.botao{display:inline-block;background:var(--amarelo);color:var(--tinta);font-weight:700;text-decoration:none;padding:15px 30px;border-radius:999px;box-shadow:0 8px 24px #0004}
-.botao:hover{filter:brightness(1.07)}
-a:focus-visible,summary:focus-visible{outline:3px solid var(--vermelho);outline-offset:3px}
-header small{display:block;margin-top:14px;opacity:.9}
-main{max-width:940px;margin:auto;padding:0 20px}
-.aviso{background:#fff;border-left:6px solid var(--vermelho);border-radius:14px;padding:18px 20px;margin:-34px 0 48px;box-shadow:0 8px 28px #0002}
-h2{font-size:30px;margin:48px 0 18px;letter-spacing:-.02em}
-.grade{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(250px,1fr))}
-article,details{background:#fff;border-radius:18px;padding:22px;box-shadow:0 2px 12px #0000000f}
-article span{font-size:30px}
-ol{list-style:none;counter-reset:p;display:grid;gap:12px}
-ol li{counter-increment:p;display:flex;gap:14px;align-items:center}
-ol li::before{content:counter(p);flex:none;width:38px;height:38px;border-radius:50%;background:var(--azul);color:var(--amarelo);font-weight:800;display:grid;place-items:center}
-details{margin-bottom:10px;padding:16px 20px}
-summary{font-weight:600;cursor:pointer}
-details p{margin-top:8px}
-footer{text-align:center;font-size:14px;color:#55596a;padding:56px 20px 32px}
-footer a{color:var(--azul)}
+:root{color-scheme:dark;--bg:#0c0f16;--panel:#151a25;--panel2:#1b2230;--ink:#f4f6fb;--muted:#a4afc2;--blue:#4f8cff;--cyan:#67d7e8;--red:#e94e62;--line:#293244}
+*{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0;background:radial-gradient(1000px 580px at 50% -180px,#263b64 0%,transparent 68%),var(--bg);color:var(--ink);font:16px/1.65 Inter,"Segoe UI",system-ui,sans-serif}
+a{color:inherit}a:focus-visible,button:focus-visible{outline:3px solid var(--cyan);outline-offset:4px}
+.wrap{width:min(1100px,calc(100% - 40px));margin:auto}
+nav{height:76px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #ffffff12}
+.brand{display:flex;align-items:center;gap:12px;font-weight:750;font-size:19px;letter-spacing:-.03em;text-decoration:none}.brand img{width:34px;height:34px}
+.navlinks{display:flex;gap:26px;color:var(--muted);font-size:14px}.navlinks a{text-decoration:none}.navlinks a:hover{color:white}
+.hero{text-align:center;padding:88px 0 74px}.eyebrow{display:inline-flex;gap:8px;align-items:center;padding:6px 12px;border:1px solid #4f8cff55;border-radius:99px;color:#b9d0ff;background:#4f8cff12;font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase}
+.hero img{display:block;width:112px;height:112px;object-fit:contain;margin:26px auto 18px;filter:drop-shadow(0 18px 38px #0008)}
+h1{font-size:clamp(52px,9vw,88px);line-height:1.02;letter-spacing:-.065em;margin:0}
+.lead{max-width:650px;margin:22px auto 30px;color:var(--muted);font-size:clamp(17px,2vw,20px)}
+.actions{display:flex;justify-content:center;gap:12px;flex-wrap:wrap}.btn{display:inline-flex;align-items:center;justify-content:center;padding:12px 21px;border-radius:12px;text-decoration:none;font-weight:750;border:1px solid var(--line);background:var(--panel);transition:transform .18s,border-color .18s}.btn.primary{background:linear-gradient(135deg,#5b92ff,#2861d9);border-color:#5b92ff;color:white;box-shadow:0 12px 35px #2861d944}.btn:hover{transform:translateY(-2px);border-color:#729fff}
+.meta{margin-top:20px;color:#7f8ba0;font-size:13px}
+.notice{margin:0 auto 70px;max-width:850px;border:1px solid #e94e6255;background:#e94e6210;border-radius:15px;padding:16px 20px;color:#d9dfeb}.notice strong{color:#fff}
+section{padding:34px 0 70px}.section-head{text-align:center;margin-bottom:30px}.section-head h2{font-size:34px;letter-spacing:-.045em;margin:0 0 8px}.section-head p{color:var(--muted);margin:0}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:15px}.card{background:linear-gradient(160deg,#1b2332,#131823);border:1px solid var(--line);padding:23px;border-radius:17px;min-height:170px}.icon{font-size:27px}.card h3{margin:10px 0 5px;font-size:17px}.card p{margin:0;color:var(--muted);font-size:14px}
+.overlay{background:linear-gradient(120deg,#18243a,#141a27);border:1px solid #42679f66;border-radius:22px;padding:32px;display:grid;grid-template-columns:1fr 1fr;gap:28px;align-items:center}.overlay h2{font-size:30px;line-height:1.15;letter-spacing:-.04em;margin:0 0 12px}.overlay p{color:var(--muted);margin:0}.key{display:inline-block;background:#0b101a;border:1px solid #52617a;border-bottom-width:3px;padding:5px 9px;border-radius:7px;font:700 13px ui-monospace,monospace;color:#fff}
+.steps{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;counter-reset:step}.step{background:var(--panel);border:1px solid var(--line);border-radius:15px;padding:22px}.step:before{counter-increment:step;content:"0" counter(step);color:var(--cyan);font-size:13px;font-weight:800;letter-spacing:.1em}.step h3{margin:8px 0 5px}.step p{color:var(--muted);font-size:14px;margin:0}
+footer{border-top:1px solid var(--line);padding:30px 0 42px;color:#7f8ba0;font-size:13px}footer .foot{display:flex;justify-content:space-between;gap:20px;flex-wrap:wrap}footer a{color:#b8caff}
+@media(max-width:760px){.grid{grid-template-columns:repeat(2,1fr)}.overlay{grid-template-columns:1fr}.steps{grid-template-columns:1fr}.navlinks{gap:13px}.hero{padding:65px 0 56px}}
+@media(max-width:480px){.grid{grid-template-columns:1fr}.navlinks a:nth-child(2){display:none}.wrap{width:min(100% - 28px,1100px)}}
 </style>
 </head>
 <body>
-<header>
-<img src="icone.svg" alt="Ícone do Hexa4">
-<h1>Hexa4</h1>
-<p>Emulador de Nintendo 64 para Windows, simples e em português.</p>
-<a class="botao" href="https://github.com/MuriloToshi/Hexa4/releases">Baixar para Windows</a>
-<small>Grátis · Windows 64 bits · versão de teste</small>
+<div class="wrap">
+<nav><a class="brand" href="#"><img src="icone.svg" alt="">Hexa4</a><div class="navlinks"><a href="#features">Features</a><a href="#overlay">In-game overlay</a><a href="#start">Get started</a><a href="https://github.com/MuriloToshi/Hexa4">GitHub ↗</a></div></nav>
+<header class="hero">
+<span class="eyebrow">Nintendo 64 · Windows x64</span>
+<img src="icone.svg" alt="Hexa4 icon">
+<h1>Rediscover your<br>game library.</h1>
+<p class="lead">A clean, customizable home for your Nintendo 64 collection. Organize your games, fine-tune your setup, and keep your saves close.</p>
+<div class="actions"><a class="btn primary" href="https://github.com/MuriloToshi/Hexa4/releases">Download for Windows ↗</a><a class="btn" href="https://github.com/MuriloToshi/Hexa4">Explore the source</a></div>
+<p class="meta">Free · Windows 64-bit · Mupen64Plus + GLideN64 · optional Vulkan via RetroArch</p>
 </header>
-<main>
-<p class="aviso"><strong>O Hexa4 é apenas um emulador.</strong> Ele não fornece ROMs nem jogos.</p>
-<h2>O que ele faz</h2>
-<div class="grade"><article><span aria-hidden="true">📚</span><h3>Biblioteca</h3><p>Busca, favoritos, capas e tempo jogado.</p></article><article><span aria-hidden="true">⏯️</span><h3>Continuar</h3><p>Segure Esc para sair e volte de onde parou.</p></article><article><span aria-hidden="true">🐢</span><h3>Modo desempenho</h3><p>Ajustes leves com um toque, com escolha por jogo.</p></article><article><span aria-hidden="true">🎮</span><h3>Até 4 jogadores</h3><p>Teclado ou controle, com Memory Pak e Rumble Pak.</p></article><article><span aria-hidden="true">🕹️</span><h3>Cheats</h3><p>Um menu para cada jogo.</p></article><article><span aria-hidden="true">💾</span><h3>Saves protegidos</h3><p>As 5 últimas cópias ficam guardadas.</p></article></div>
-<h2>Como começar</h2>
-<ol><li>Baixe o zip na página de versões e extraia tudo.</li><li>Abra o Hexa4.exe.</li><li>Clique em Abrir, escolha o seu jogo e clique em Jogar.</li></ol>
-<h2>Perguntas comuns</h2>
-<details><summary>O Hexa4 vem com jogos?</summary><p>Não. É apenas um emulador e não fornece, não inclui e não indica onde baixar ROMs. Use somente cópias que você tem o direito de usar.</p></details><details><summary>Funciona em qual sistema?</summary><p>Windows 64 bits com .NET Framework 4. Não há versão para Android, TV box, Mac ou Linux.</p></details><details><summary>O Windows mostrou um aviso. E agora?</summary><p>O programa não tem assinatura digital. Se você baixou pela página oficial no GitHub, toque em Mais informações e em Executar assim mesmo.</p></details><details><summary>Roda em PC fraco?</summary><p>Há um modo com ajustes leves, mas o resultado depende do computador e do jogo.</p></details>
-</main>
-<footer>
-<p>Criado por MuriloToshi · <a href="https://github.com/MuriloToshi/Hexa4">Código no GitHub</a></p>
-<p>Emulação pelo Mupen64Plus (GPL). Sem vínculo com a Nintendo.</p>
-</footer>
-</body>
-</html>
+<div class="notice"><strong>Important:</strong> Hexa4 is an emulator frontend only. It does not include, distribute, or link to ROMs or games. Use only game copies you are legally entitled to use.</div>
+<section id="features"><div class="section-head"><h2>Everything in one place</h2><p>Thoughtful tools for your personal N64 library.</p></div>
+<div class="grid">
+<article class="card"><span class="icon">📚</span><h3>Your library, your way</h3><p>Search, filter by region, pin favorites, build collections, and customize each game’s cover and background.</p></article>
+<article class="card"><span class="icon">🎮</span><h3>Flexible controls</h3><p>Configure up to four players, keyboard or gamepads, and per-game controller profiles.</p></article>
+<article class="card"><span class="icon">🖥️</span><h3>Graphics control</h3><p>Fine-tune GLideN64 scaling, MSAA/FXAA, anisotropic filtering, texture filtering, and HD texture paths.</p></article>
+<article class="card"><span class="icon">💾</span><h3>Save management</h3><p>Organize slots, view thumbnails, keep automatic backups, and restore saves with confidence.</p></article>
+<article class="card"><span class="icon">🖼️</span><h3>Capture gallery</h3><p>Take screenshots during play and browse your captures from the library.</p></article>
+<article class="card"><span class="icon">🔎</span><h3>Automatic ROM scanning</h3><p>Watch selected folders and subfolders to add newly discovered games to your library.</p></article>
+<article class="card"><span class="icon">⚡</span><h3>Optional Vulkan backend</h3><p>Play through your own RetroArch and Parallel-N64 install with ParaLLEl-RDP/RSP.</p></article>
+<article class="card"><span class="icon">🌐</span><h3>Netplay</h3><p>Direct-IP sessions through the RetroArch backend, with ROM matching.</p></article>
+<article class="card"><span class="icon">🔗</span><h3>Transfer Pak</h3><p>Connect Game Boy and Game Boy Color games to compatible N64 titles.</p></article>
+</div></section>
+<section id="overlay"><div class="overlay"><div><span class="eyebrow">In-game quick menu</span><h2>Your tools stay one shortcut away.</h2><p>Press <span class="key">Shift</span> + <span class="key">Tab</span> to bring up the Hexa4 overlay above the running game. Access save states, slots, screenshots, and game actions without heading back to the library.</p></div><div class="card"><span class="icon">⌨️</span><h3>Quick access</h3><p>Open or close the overlay with Shift + Tab. Press Esc to dismiss it and return to the game.</p></div></div></section>
+<section id="start"><div class="section-head"><h2>Up and running in minutes</h2><p>Keep the extracted folder together so the emulator can find its engine files.</p></div>
+<div class="steps"><article class="step"><h3>Download</h3><p>Get the latest Windows x64 package from the GitHub Releases page.</p></article><article class="step"><h3>Extract</h3><p>Unzip the complete archive into a folder. Do not separate the DLLs or motor folder.</p></article><article class="step"><h3>Play</h3><p>Run Hexa4.exe, choose English, and add your own legally obtained game files.</p></article></div>
+</section>
+</div>
+<footer><div class="wrap foot"><span>Made by <a href="https://github.com/MuriloToshi">MuriloToshi</a> · Open source under GPL-2.0-or-later</span><span><a href="https://github.com/MuriloToshi/Hexa4/issues">Issues</a> · <a href="https://github.com/MuriloToshi/Hexa4/blob/main/LICENSE">License</a> · Not affiliated with Nintendo</span></div></footer>
+</body></html>

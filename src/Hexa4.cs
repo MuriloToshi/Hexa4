@@ -422,18 +422,14 @@ partial class App : Form
         collectionFilter.ToolTipText = L.T("Filtrar por coleção personalizada");
         genreFilter.ToolTipText = L.T("Filtrar por gênero");
         sortFilter.ToolTipText = L.T("Ordenar biblioteca");
-        bar.Items.Add(regionFilter);
-        bar.Items.Add(collectionFilter);
-        bar.Items.Add(genreFilter);
-        bar.Items.Add(sortFilter);
         favoritesFilter = new ToolStripButton("★") { CheckOnClick = true, ToolTipText = L.T("Mostrar somente favoritos") };
         favoritesFilter.CheckedChanged += (s, e) => { if (!refreshingFilters) Fill(); };
-        bar.Items.Add(favoritesFilter);
         regionFilter.SelectedIndexChanged += (s, e) => { if (!refreshingFilters) Fill(); };
         collectionFilter.SelectedIndexChanged += (s, e) => { if (!refreshingFilters) Fill(); };
         genreFilter.SelectedIndexChanged += (s, e) => { if (!refreshingFilters) Fill(); };
         sortFilter.SelectedIndexChanged += (s, e) => { if (!refreshingFilters) Fill(); };
         bar.Items.Add(new ToolStripLabel(L.T("Biblioteca")) { Font = new Font(UiFont(11f), FontStyle.Bold) });
+        bar.Items.Add(FilterMenu());
         search.Alignment = ToolStripItemAlignment.Right;
         search.BorderStyle = BorderStyle.None;   // a borda do Windows era coberta pela lupa e pela dica
         search.Margin = new Padding(Px(10), Px(8), Px(14), Px(8));
@@ -1060,6 +1056,62 @@ partial class App : Form
         return clean.Length > 0 ? clean : full;
     }
     readonly HashSet<Game> flagged = new HashSet<Game>();
+    // um botão só no lugar das quatro caixas; elas continuam guardando o que foi escolhido
+    ToolStripDropDownButton FilterMenu()
+    {
+        var button = new ToolStripDropDownButton(L.T("Filtrar")) { Margin = new Padding(Px(12), 0, 0, 0), ToolTipText = L.T("Filtrar e ordenar a biblioteca") };
+        Action rebuild = () =>
+        {
+            button.DropDownItems.Clear();
+            button.DropDownItems.Add(FilterChoices(L.T("Região"), regionFilter));
+            button.DropDownItems.Add(FilterChoices(L.T("Coleção"), collectionFilter));
+            button.DropDownItems.Add(FilterChoices(L.T("Gênero"), genreFilter));
+            button.DropDownItems.Add(FilterChoices(L.T("Ordenar"), sortFilter));
+            var favorites = new ToolStripMenuItem(L.T("Somente favoritos")) { Checked = favoritesFilter.Checked };
+            favorites.Click += (s, e) => favoritesFilter.Checked = !favoritesFilter.Checked;
+            button.DropDownItems.Add(favorites);
+            button.DropDownItems.Add(new ToolStripSeparator());
+            var clear = new ToolStripMenuItem(L.T("Limpar filtros")) { Enabled = ActiveFilters() > 0 };
+            clear.Click += (s, e) =>
+            {
+                refreshingFilters = true;
+                regionFilter.SelectedIndex = 0; collectionFilter.SelectedIndex = 0; genreFilter.SelectedIndex = 0;
+                favoritesFilter.Checked = false;
+                refreshingFilters = false;
+                Fill();
+            };
+            button.DropDownItems.Add(clear);
+        };
+        Action count = () =>
+        {
+            int n = ActiveFilters();
+            button.Text = n == 0 ? L.T("Filtrar") : L.T("Filtrar") + " (" + n + ")";
+        };
+        regionFilter.SelectedIndexChanged += (s, e) => count();
+        collectionFilter.SelectedIndexChanged += (s, e) => count();
+        genreFilter.SelectedIndexChanged += (s, e) => count();
+        favoritesFilter.CheckedChanged += (s, e) => count();
+        rebuild();   // sem itens, o menu não abriria na primeira vez
+        button.DropDownOpening += (s, e) => rebuild();
+        return button;
+    }
+    int ActiveFilters()
+    {
+        return (regionFilter.SelectedIndex > 0 ? 1 : 0) + (collectionFilter.SelectedIndex > 0 ? 1 : 0)
+            + (genreFilter.SelectedIndex > 0 ? 1 : 0) + (favoritesFilter.Checked ? 1 : 0);
+    }
+    static ToolStripMenuItem FilterChoices(string title, ToolStripComboBox source)
+    {
+        var menu = new ToolStripMenuItem(title);
+        for (int i = 0; i < source.Items.Count; i++)
+        {
+            int index = i;
+            var item = new ToolStripMenuItem(L.T(source.Items[i].ToString())) { Checked = source.SelectedIndex == i };
+            item.Click += (s, e) => source.SelectedIndex = index;
+            menu.DropDownItems.Add(item);
+        }
+        return menu;
+    }
     static void ConfigureFilter(ToolStripComboBox combo, int width, string[] values)
     {
         combo.AutoSize = false;

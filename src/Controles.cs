@@ -9,8 +9,9 @@ using System.Windows.Forms;
 
 class Player
 {
-    public int Device = -2, Dead = 12, Sens = 100, Pak; // Device: -2 automático, -1 teclado, 0+ controle
-    public string Name = "";
+    public int Device = -2, DeadX = 12, DeadY = 12, Sens = 100, Pak;
+    public int Dead { get { return DeadX; } set { DeadX = DeadY = value; } } // Device: -2 automático, -1 teclado, 0+ controle
+    public string Name = "", GbRom = "", GbSave = ""; // Transfer Pak
     public string[] Keys = Profile.Defaults.Select(x => "key(" + x + ")").ToArray();
     public string[] Pad = Enumerable.Repeat("", 18).ToArray();
     public string[] Binds { get { return Device == -1 ? Keys : Pad; } }
@@ -23,14 +24,29 @@ class Profile
     public Player[] Players = { new Player(), new Player(), new Player(), new Player() };
     static string FileIn(string dir) { return Path.Combine(dir, "controles4.txt"); }
 
+    static string GbFile(string dir) { return Path.Combine(dir, "transferpak.txt"); }
+    // duas linhas por jogador: jogo de Game Boy e save
+    void LoadGb(string dir)
+    {
+        try
+        {
+            if (!File.Exists(GbFile(dir))) return;
+            var v = File.ReadAllLines(GbFile(dir));
+            for (int i = 0; i < 4 && i * 2 + 1 < v.Length; i++) { Players[i].GbRom = v[i * 2]; Players[i].GbSave = v[i * 2 + 1]; }
+        }
+        catch (IOException) { }
+        catch (UnauthorizedAccessException) { }
+    }
+
     public static Profile Load(string dir)
     {
         var p = new Profile();
-        if (!File.Exists(FileIn(dir))) return p;
-        try { return Parse(File.ReadAllLines(FileIn(dir))); }
-        catch (IOException) { return p; }
-        catch (UnauthorizedAccessException) { return p; }
-        catch (FormatException) { return new Profile(); }   // arquivo danificado: volta ao padrão
+        try { if (File.Exists(FileIn(dir))) p = Parse(File.ReadAllLines(FileIn(dir))); }
+        catch (IOException) { }
+        catch (UnauthorizedAccessException) { }
+        catch (FormatException) { }   // arquivo danificado: volta ao padrão
+        p.LoadGb(dir);
+        return p;
     }
     static Profile Parse(string[] v)
     {
@@ -42,7 +58,9 @@ class Profile
             var x = p.Players[i];
             if (h.Length < 5 || !int.TryParse(h[0], out x.Device)) throw new FormatException();
             x.Name = h[1];
-            int.TryParse(h[2], out x.Dead); int.TryParse(h[3], out x.Sens); int.TryParse(h[4], out x.Pak);
+            int parsed; if (int.TryParse(h[2], out parsed)) x.Dead = Math.Max(0, Math.Min(80, parsed));
+            int.TryParse(h[3], out x.Sens); int.TryParse(h[4], out x.Pak);
+            if (h.Length > 5 && int.TryParse(h[5], out parsed)) x.DeadY = Math.Max(0, Math.Min(80, parsed));
             x.Keys = v[i * 3 + 1].Split('|');
             x.Pad = v[i * 3 + 2].Split('|');
             if (x.Keys.Length != 18 || x.Pad.Length != 18 || x.Keys.Concat(x.Pad).Any(b => b.Count(c => c == '(') != b.Count(c => c == ')')))
@@ -52,8 +70,9 @@ class Profile
     }
     public void Save(string dir)
     {
+        Saves.Write(GbFile(dir), Players.SelectMany(x => new[] { x.GbRom, x.GbSave }).ToArray());
         Saves.Write(FileIn(dir), Players.SelectMany(x => new[] {
-            string.Join("|", new[] { x.Device.ToString(), x.Name, x.Dead.ToString(), x.Sens.ToString(), x.Pak.ToString() }),
+            string.Join("|", new[] { x.Device.ToString(), x.Name, x.DeadX.ToString(), x.Sens.ToString(), x.Pak.ToString(), x.DeadY.ToString() }),
             string.Join("|", x.Keys), string.Join("|", x.Pad) }).ToArray());
     }
     // conteúdo de "tipo(...)" dentro de um atalho
@@ -85,7 +104,7 @@ class Profile
         {
             if (Players[n].Device == -2) continue;
             var b = Players[n].Binds;
-            if (Broken(b[16], b[17]) || Broken(b[14], b[15])) r.Add("Jogador " + (n + 1));
+            if (Broken(b[16], b[17]) || Broken(b[14], b[15])) r.Add(L.T("Jogador ") + (n + 1));
         }
         return r.ToArray();
     }
@@ -96,27 +115,107 @@ class Profile
         for (int n = 0; n < 4; n++)
         {
             var p = Players[n];
+            if (p.Device != -2 && p.Pak == 3 && File.Exists(p.GbRom))
+            {
+                var save = p.GbSave != "" ? p.GbSave : Path.ChangeExtension(p.GbRom, ".sav");
+                // cópia de segurança: o jogo do N64 pode gravar no save do Game Boy
+                try { Saves.BackupFile(save); }
+                catch (IOException) { }
+                catch (UnauthorizedAccessException) { }
+                a.Add("--gb-rom-" + (n + 1) + " \"" + p.GbRom + "\"");
+                a.Add("--gb-ram-" + (n + 1) + " \"" + save + "\"");
+            }
             Action<string, object> set = (k, v) => a.Add("--set \"Input-SDL-Control" + (n + 1) + "[" + k + "]=" + v + "\"");
-            if (p.Device == -2) { set("mode", 2); continue; }
+            int deadX = 32768 * p.DeadX / 100, deadY = 32768 * p.DeadY / 100;
+            int peak = Math.Min(65535, 3276800 / Math.Max(50, p.Sens));
+            if (p.Device == -2) { set("mode", 2); set("AnalogDeadzone", deadX + "," + deadY); set("AnalogPeak", peak + "," + peak); continue; }
             var b = p.Binds;
             // controle escolhido sem nenhum botão: mapeamento automático nesse controle (modo 1)
             if (p.Device >= 0 && b.All(x => x == ""))
             {
                 set("version", "2.0"); set("mode", 1); set("device", p.Device);
                 set("name", p.Name.Replace("\"", "").Replace("\\", ""));
-                set("plugin", p.Pak == 1 ? 5 : p.Pak == 2 ? 1 : 2);
+                set("plugin", p.Pak == 1 ? 5 : p.Pak == 2 ? 1 : p.Pak == 3 ? 4 : 2);
+                set("AnalogDeadzone", deadX + "," + deadY);
+                set("AnalogPeak", peak + "," + peak);
                 continue;
             }
-            int dead = 32768 * p.Dead / 100, peak = Math.Min(65535, 3276800 / Math.Max(50, p.Sens));
             set("version", "2.0"); set("mode", 0); set("device", p.Device);
             set("name", p.Device < 0 ? "Keyboard" : p.Name.Replace("\"", "").Replace("\\", ""));
             set("plugged", "True"); set("mouse", "False");
-            set("plugin", p.Pak == 1 ? 5 : p.Pak == 2 ? 1 : 2);
-            set("AnalogDeadzone", dead + "," + dead); set("AnalogPeak", peak + "," + peak);
+            set("plugin", p.Pak == 1 ? 5 : p.Pak == 2 ? 1 : p.Pak == 3 ? 4 : 2);
+            set("AnalogDeadzone", deadX + "," + deadY); set("AnalogPeak", peak + "," + peak);
             for (int i = 0; i < 14; i++) set(Ids[i], b[i] == "" ? "key(0)" : b[i]);
             set("X Axis", Axis(b[16], b[17])); set("Y Axis", Axis(b[14], b[15]));
         }
         return string.Join(" ", a.ToArray());
+    }
+}
+
+// Controles próprios para manter o contraste no tema escuro, inclusive quando
+// estão desabilitados. Os controles nativos do Windows ignoram ForeColor nesse estado.
+class ThemeButton : Button
+{
+    bool hot, pressed;
+    static readonly Color DisabledText = Color.FromArgb(166, 170, 180);
+
+    public ThemeButton()
+    {
+        FlatStyle = FlatStyle.Flat;
+        UseVisualStyleBackColor = false;
+        FlatAppearance.BorderSize = 1;
+        SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint |
+            ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
+    }
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        base.OnPaint(e);
+        Color background = !Enabled ? Dark.Field : pressed ? Dark.Soft :
+            hot ? ControlPaint.Light(BackColor, 0.10f) : BackColor;
+        Color foreground = Enabled ? ForeColor : DisabledText;
+        Rectangle area = ClientRectangle;
+        if (area.Width <= 0 || area.Height <= 0) return;
+        using (var fill = new SolidBrush(background)) e.Graphics.FillRectangle(fill, area);
+        using (var border = new Pen(Dark.Line)) e.Graphics.DrawRectangle(border, 0, 0, area.Width - 1, area.Height - 1);
+        TextRenderer.DrawText(e.Graphics, Text, Font, Rectangle.Inflate(area, -4, -1), foreground,
+            TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter |
+            TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
+        if (Focused && ShowFocusCues && Enabled)
+            ControlPaint.DrawFocusRectangle(e.Graphics, Rectangle.Inflate(area, -4, -4), foreground, background);
+    }
+
+    protected override void OnMouseEnter(EventArgs e) { hot = true; Invalidate(); base.OnMouseEnter(e); }
+    protected override void OnMouseLeave(EventArgs e) { hot = false; pressed = false; Invalidate(); base.OnMouseLeave(e); }
+    protected override void OnMouseDown(MouseEventArgs e) { if (e.Button == MouseButtons.Left && Enabled) pressed = true; Invalidate(); base.OnMouseDown(e); }
+    protected override void OnMouseUp(MouseEventArgs e) { pressed = false; Invalidate(); base.OnMouseUp(e); }
+    protected override void OnEnabledChanged(EventArgs e) { Invalidate(); base.OnEnabledChanged(e); }
+    protected override void OnTextChanged(EventArgs e) { Invalidate(); base.OnTextChanged(e); }
+    protected override void OnBackColorChanged(EventArgs e) { Invalidate(); base.OnBackColorChanged(e); }
+    protected override void OnForeColorChanged(EventArgs e) { Invalidate(); base.OnForeColorChanged(e); }
+}
+
+class ThemeComboBox : ComboBox
+{
+    static readonly Color DisabledText = Color.FromArgb(166, 170, 180);
+
+    public ThemeComboBox()
+    {
+        DrawMode = DrawMode.OwnerDrawFixed;
+        ItemHeight = 20;
+    }
+
+    protected override void OnDrawItem(DrawItemEventArgs e)
+    {
+        if (e.Index < -1 || e.Bounds.Width <= 0 || e.Bounds.Height <= 0) return;
+        string itemText = e.Index >= 0 && e.Index < Items.Count ? GetItemText(Items[e.Index]) : Text;
+        bool selected = (e.State & DrawItemState.Selected) == DrawItemState.Selected && Enabled;
+        Color background = selected ? Dark.Hi : BackColor;
+        Color foreground = Enabled ? ForeColor : DisabledText;
+        using (var fill = new SolidBrush(background)) e.Graphics.FillRectangle(fill, e.Bounds);
+        TextRenderer.DrawText(e.Graphics, itemText, Font, Rectangle.Inflate(e.Bounds, -5, 0), foreground,
+            TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
+        if ((e.State & DrawItemState.Focus) == DrawItemState.Focus) e.DrawFocusRectangle();
     }
 }
 
@@ -151,9 +250,10 @@ class Mapping : Form
     readonly Profile profile;
     readonly Button[] fields = new Button[18], tabs = new Button[4];
     readonly List<Control> editors = new List<Control>();
-    readonly ComboBox devices = Box(312, 74, 274), pak = Box(32, 74, 180);
+    readonly ComboBox devices = Box(312, 74, 274), pak = Box(20, 74, 126);
+    Button gbButton;
     readonly List<int> deviceIds = new List<int>();
-    readonly TrackBar dead = Bar(793, 74, 0, 50), sens = Bar(42, 450, 50, 150);
+    readonly TrackBar dead = Bar(793, 74, 0, 80), sens = Bar(42, 450, 50, 150);
     readonly Label deadText = Lbl("", 770, 52, 216), sensText = Lbl("", 14, 427, 226), info = Lbl("", 12, 525, 760);
     readonly Panel art = new Panel { Left = 325, Top = 166, Width = 350, Height = 270 };
     readonly Timer timer = new Timer { Interval = 33 };
@@ -168,7 +268,7 @@ class Mapping : Form
     static readonly Rectangle[] Cards = { new Rectangle(12, 46, 220, 66), new Rectangle(302, 46, 396, 66), new Rectangle(768, 46, 220, 66),
         new Rectangle(12, 122, 230, 148), new Rectangle(12, 278, 230, 138), new Rectangle(12, 422, 230, 66),
         new Rectangle(758, 122, 230, 148), new Rectangle(758, 278, 230, 72) };
-    static readonly string[] Titles = { "Acessório", "Controle", "", "Direcional digital", "Analógico", "", "Botões C", "" };
+    static string[] Titles { get { return new[] { L.T("Acessório"), L.T("Controle"), "", L.T("Direcional digital"), L.T("Analógico"), "", L.T("Botões C"), "" }; } }
 
     protected override void OnPaint(PaintEventArgs e)
     {
@@ -200,12 +300,12 @@ class Mapping : Form
         return p;
     }
 
-    static ComboBox Box(int x, int y, int w) { return new ComboBox { Left = x, Top = y, Width = w, DropDownStyle = ComboBoxStyle.DropDownList, BackColor = Field, ForeColor = Dark.Fg, FlatStyle = FlatStyle.Flat }; }
-    static TrackBar Bar(int x, int y, int min, int max) { return new TrackBar { Left = x, Top = y, Width = 170, Minimum = min, Maximum = max, TickStyle = TickStyle.None, AutoSize = false, Height = 30 }; }
-    static Label Lbl(string t, int x, int y, int w) { return new Label { Text = t, Left = x, Top = y, Width = w, Height = 20 }; }
+    static ComboBox Box(int x, int y, int w) { return new ThemeComboBox { Left = x, Top = y, Width = w, DropDownStyle = ComboBoxStyle.DropDownList, BackColor = Field, ForeColor = Dark.Fg, FlatStyle = FlatStyle.Flat }; }
+    static TrackBar Bar(int x, int y, int min, int max) { return new TrackBar { Left = x, Top = y, Width = 170, Minimum = min, Maximum = max, TickStyle = TickStyle.None, AutoSize = false, Height = 30, BackColor = Card, ForeColor = Dark.Fg }; }
+    static Label Lbl(string t, int x, int y, int w) { return new Label { Text = t, Left = x, Top = y, Width = w, Height = 20, ForeColor = Dark.Fg, BackColor = Color.Transparent }; }
     Button Btn(string text, int x, int y, int w, Action act)
     {
-        var b = new Button { Text = text, Left = x, Top = y, Width = w, Height = 26, FlatStyle = FlatStyle.Flat, BackColor = Field, AutoEllipsis = true };
+        var b = new ThemeButton { Text = text, Left = x, Top = y, Width = w, Height = 26, FlatStyle = FlatStyle.Flat, BackColor = Field, ForeColor = Dark.Fg, AutoEllipsis = true, UseVisualStyleBackColor = false };
         b.FlatAppearance.BorderColor = Color.Gray;
         b.Click += (s, e) => act();
         Controls.Add(b);
@@ -223,7 +323,7 @@ class Mapping : Form
     public Mapping(string engineDir, string dataDir)
     {
         profile = Profile.Load(dataDir);
-        Text = "Controles";
+        Text = L.T("Controles");
         ShowIcon = false;
         ClientSize = new Size(1000, 560);
         FormBorderStyle = FormBorderStyle.FixedDialog;
@@ -236,10 +336,10 @@ class Mapping : Form
         for (int i = 0; i < 4; i++)
         {
             int n = i;
-            tabs[i] = Btn("Jogador " + (i + 1), 12 + i * 92, 8, 88, () => { current = n; index = -1; Scan(); });
+            tabs[i] = Btn(L.T("Jogador ") + (i + 1), 12 + i * 92, 8, 88, () => { current = n; index = -1; Scan(); });
         }
         int[] left = { 10, 11, 12, 13, 14, 15, 16, 17 };
-        string[] dirs = { "Cima", "Baixo", "Esq.", "Dir." };
+        string[] dirs = { L.T("Cima"), L.T("Baixo"), L.T("Esq."), L.T("Dir.") };
         for (int i = 0; i < 8; i++) Row(left[i], dirs[i % 4], 22, (i < 4 ? 148 : 301) + (i % 4) * (i < 4 ? 29 : 28), 42, 108);
         for (int i = 0; i < 4; i++) Row(6 + i, dirs[i], 768, 148 + i * 29, 42, 108);
         Row(1, "B", 768, 286, 42, 108); Row(0, "A", 768, 318, 42, 108);
@@ -251,8 +351,11 @@ class Mapping : Form
             if (c is Label && Cards.Any(r => r.Contains(at))) c.BackColor = Card;
         }
 
-        pak.Items.AddRange(new object[] { "Memory Pak", "Rumble Pak", "Sem acessório" });
-        pak.SelectedIndexChanged += (s, e) => { if (!loading) P.Pak = pak.SelectedIndex; };
+        pak.Items.AddRange(new object[] { "Memory Pak", "Rumble Pak", L.T("Sem acessório"), "Transfer Pak" });
+        pak.SelectedIndexChanged += (s, e) => { if (loading) return; P.Pak = pak.SelectedIndex; Show_(); if (P.Pak == 3 && P.GbRom == "") TransferPak.Pick(this, P, current + 1); };
+        gbButton = Btn(L.T("Jogo GB…"), 150, 72, 76, () => TransferPak.Pick(this, P, current + 1));
+        gbButton.BackColor = Field;
+        gbButton.ForeColor = Dark.Fg;
         devices.SelectedIndexChanged += (s, e) => { if (loading) return; index = -1; P.Device = deviceIds[devices.SelectedIndex]; Open(); Show_(); };
         dead.ValueChanged += (s, e) => { if (!loading) { P.Dead = dead.Value; Show_(); } };
         sens.ValueChanged += (s, e) => { if (!loading) { P.Sens = sens.Value; Show_(); } };
@@ -265,10 +368,13 @@ class Mapping : Form
         };
         Controls.AddRange(new Control[] { pak, devices, dead, sens, deadText, sensText, info, art });
         dead.BackColor = sens.BackColor = deadText.BackColor = sensText.BackColor = Card;
+        dead.ForeColor = sens.ForeColor = Dark.Fg;
+        info.ForeColor = Dark.Fg;
         deadText.TextAlign = sensText.TextAlign = ContentAlignment.TopCenter;
-        Btn("Atualizar", 596, 72, 90, () => { index = -1; SDL_Quit(); Scan(); });
-        editors.Add(Btn("Configurar tudo", 758, 362, 230, () => Begin(0, true, false)));
-        editors.Add(Btn("Restaurar / limpar", 758, 394, 230, () =>
+        Btn(L.T("Atualizar"), 596, 72, 90, () => { index = -1; SDL_Quit(); Scan(); });
+        Btn(L.T("Deadzone avançada…"), 350, 450, 220, () => DeadzoneDialog());
+        editors.Add(Btn(L.T("Configurar tudo"), 758, 362, 230, () => Begin(0, true, false)));
+        editors.Add(Btn(L.T("Restaurar / limpar"), 758, 394, 230, () =>
         {
             index = -1;
             if (P.Device == -1) P.Keys = new Player().Keys; else P.Pad = new Player().Pad;
@@ -277,17 +383,101 @@ class Mapping : Form
         Btn("OK", 802, 518, 90, () =>
         {
             var broken = profile.BrokenSticks();
-            if (broken.Length > 0 && MessageBox.Show(this, "Analógico incompleto: " + string.Join(", ", broken) +
-                ".\nAs duas direções de cada eixo precisam ser do mesmo tipo (duas teclas, dois botões ou dois eixos). Do contrário, o eixo não funciona.\n\nSalvar mesmo assim?",
+            if (broken.Length > 0 && MessageBox.Show(this, L.T("Analógico incompleto: ") + string.Join(", ", broken) +
+                L.T(".\nAs duas direções de cada eixo precisam ser do mesmo tipo (duas teclas, dois botões ou dois eixos). Do contrário, o eixo não funciona.\n\nSalvar mesmo assim?"),
                 "Hexa4", MessageBoxButtons.YesNo) != DialogResult.Yes) return;
             profile.Save(dataDir); Close();
         });
-        CancelButton = Btn("Cancelar", 898, 518, 90, Close);
+        CancelButton = Btn(L.T("Cancelar"), 898, 518, 90, Close);
         timer.Tick += (s, e) => Poll();
         timer.Start();
         FormClosed += (s, e) => { timer.Dispose(); SDL_Quit(); };
         Scale(new SizeF(App.Zoom, App.Zoom));
         Scan();
+    }
+
+    void DeadzoneDialog()
+    {
+        using (var d = new Form { Text = L.T("Calibração da zona morta"), ClientSize = new Size(500, 390), StartPosition = FormStartPosition.CenterParent, FormBorderStyle = FormBorderStyle.FixedDialog, MaximizeBox = false, MinimizeBox = false, ShowIcon = false, Font = Font })
+        {
+            Dark.Apply(d);
+            var xText = new Label { Left = 18, Top = 44, Width = 135, ForeColor = Dark.Fg };
+            var yText = new Label { Left = 18, Top = 96, Width = 135, ForeColor = Dark.Fg };
+            var xBar = Bar(160, 34, 0, 80); xBar.Width = 315; xBar.Value = Math.Max(0, Math.Min(80, P.DeadX));
+            var yBar = Bar(160, 86, 0, 80); yBar.Width = 315; yBar.Value = Math.Max(0, Math.Min(80, P.DeadY));
+            var preview = new Panel { Left = 18, Top = 140, Width = 178, Height = 178, BackColor = Dark.Field };
+            var previewInfo = new Label { Left = 212, Top = 148, Width = 260, Height = 55, ForeColor = Dark.Fg, AutoEllipsis = true };
+            float rawX = 0f, rawY = 0f;
+            bool axisAvailable = false;
+            Action update = () => { xText.Text = L.T("Eixo X: ") + xBar.Value + "%"; yText.Text = L.T("Eixo Y: ") + yBar.Value + "%"; };
+            Action refreshSample = () =>
+            {
+                axisAvailable = P.Device >= 0 && joy != IntPtr.Zero && SDL_JoystickNumAxes(joy) >= 2;
+                if (axisAvailable)
+                {
+                    SDL_JoystickUpdate();
+                    rawX = Math.Max(-1f, Math.Min(1f, SDL_JoystickGetAxis(joy, 0) / 32767f));
+                    rawY = Math.Max(-1f, Math.Min(1f, SDL_JoystickGetAxis(joy, 1) / 32767f));
+                    bool inside = Math.Abs(rawX) <= xBar.Value / 100f && Math.Abs(rawY) <= yBar.Value / 100f;
+                    previewInfo.Text = L.T("Leitura ao vivo") + "\nX: " + (rawX * 100f).ToString("0.0") + "%\nY: " + (rawY * 100f).ToString("0.0") + "%\n" +
+                        (inside ? L.T("Dentro da zona morta") : L.T("Fora da zona morta"));
+                }
+                else previewInfo.Text = L.T("Selecione um controle conectado (não Automático ou Teclado) para testar os eixos X/Y.");
+                preview.Invalidate();
+            };
+            xBar.ValueChanged += (s, e) => { update(); refreshSample(); };
+            yBar.ValueChanged += (s, e) => { update(); refreshSample(); };
+            update();
+            preview.Paint += (sender, args) =>
+            {
+                var g = args.Graphics;
+                g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+                float cx = preview.Width / 2f, cy = preview.Height / 2f, radius = Math.Min(preview.Width, preview.Height) / 2f - 12;
+                using (var gridPen = new Pen(Dark.Line))
+                using (var deadFill = new SolidBrush(Color.FromArgb(55, Dark.Hi)))
+                using (var deadPen = new Pen(Dark.Hi, 1.5f))
+                using (var dotFill = new SolidBrush(Color.FromArgb(255, 190, 40)))
+                using (var dotPen = new Pen(Color.White, 1.2f))
+                {
+                    g.DrawLine(gridPen, cx, 8, cx, preview.Height - 8);
+                    g.DrawLine(gridPen, 8, cy, preview.Width - 8, cy);
+                    g.DrawEllipse(gridPen, cx - radius, cy - radius, radius * 2, radius * 2);
+                    float dx = radius * xBar.Value / 100f, dy = radius * yBar.Value / 100f;
+                    var dead = new RectangleF(cx - dx, cy - dy, dx * 2, dy * 2);
+                    g.FillRectangle(deadFill, dead); g.DrawRectangle(deadPen, dead.X, dead.Y, dead.Width, dead.Height);
+                    if (axisAvailable)
+                    {
+                        float px = cx + rawX * radius, py = cy - rawY * radius;
+                        g.FillEllipse(dotFill, px - 6, py - 6, 12, 12);
+                        g.DrawEllipse(dotPen, px - 6, py - 6, 12, 12);
+                    }
+                    else
+                    {
+                        using (var font = new Font("Segoe UI", 8f))
+                        using (var brush = new SolidBrush(Dark.Fg)) g.DrawString("N/A", font, brush, cx - 12, cy - 8);
+                    }
+                }
+            };
+            var hint = new Label { Left = 212, Top = 212, Width = 260, Height = 90, ForeColor = Dark.Fg,
+                Text = L.T("A área sombreada representa a zona morta. Mova o analógico para ver o ponto amarelo. Se houver drift, aumente o valor do eixo correspondente. A visualização é uma referência de calibração; o comportamento final depende do plugin de entrada.") };
+            var reset = new Button { Text = L.T("Restaurar 12%"), Left = 18, Top = 334, Width = 115, Height = 28, FlatStyle = FlatStyle.Flat, BackColor = Dark.Field, ForeColor = Dark.Fg };
+            reset.Click += (s, e) => { xBar.Value = yBar.Value = 12; };
+            var cancel = new Button { Text = L.T("Cancelar"), Left = 350, Top = 334, Width = 62, Height = 28, DialogResult = DialogResult.Cancel, FlatStyle = FlatStyle.Flat, BackColor = Dark.Field, ForeColor = Dark.Fg };
+            var ok = new Button { Text = L.T("Aplicar"), Left = 420, Top = 334, Width = 64, Height = 28, DialogResult = DialogResult.OK, FlatStyle = FlatStyle.Flat, BackColor = Dark.Field, ForeColor = Dark.Fg };
+            d.Controls.AddRange(new Control[] { xText, yText, xBar, yBar, preview, previewInfo, hint, reset, cancel, ok });
+            d.AcceptButton = ok; d.CancelButton = cancel;
+            var sample = new Timer { Interval = 33 };
+            sample.Tick += (s, e) => refreshSample();
+            d.Shown += (s, e) => { refreshSample(); sample.Start(); };
+            d.FormClosed += (s, e) => sample.Dispose();
+            d.Scale(new SizeF(App.Zoom, App.Zoom));
+            if (d.ShowDialog(this) == DialogResult.OK)
+            {
+                P.DeadX = xBar.Value; P.DeadY = yBar.Value;
+                loading = true; dead.Value = P.DeadX; loading = false;
+                Show_();
+            }
+        }
     }
 
     void Scan()
@@ -296,17 +486,17 @@ class Mapping : Form
         SDL_Init(0x200);
         loading = true;
         devices.Items.Clear(); deviceIds.Clear();
-        devices.Items.Add("Automático"); deviceIds.Add(-2);
-        devices.Items.Add("Teclado"); deviceIds.Add(-1);
+        devices.Items.Add(L.T("Automático")); deviceIds.Add(-2);
+        devices.Items.Add(L.T("Teclado")); deviceIds.Add(-1);
         for (int i = 0; i < SDL_NumJoysticks(); i++)
         {
             var j = SDL_JoystickOpen(i);
             devices.Items.Add(Marshal.PtrToStringAnsi(SDL_JoystickName(j)) + " (" + i + ")"); deviceIds.Add(i);
         }
-        if (!deviceIds.Contains(P.Device)) { devices.Items.Add(P.Name + " (desconectado)"); deviceIds.Add(P.Device); }
+        if (!deviceIds.Contains(P.Device)) { devices.Items.Add(P.Name + L.T(" (desconectado)")); deviceIds.Add(P.Device); }
         devices.SelectedIndex = deviceIds.IndexOf(P.Device);
-        pak.SelectedIndex = Math.Max(0, Math.Min(2, P.Pak));
-        dead.Value = Math.Max(0, Math.Min(50, P.Dead));
+        pak.SelectedIndex = Math.Max(0, Math.Min(3, P.Pak));
+        dead.Value = Math.Max(0, Math.Min(80, P.DeadX));
         sens.Value = Math.Max(50, Math.Min(150, P.Sens));
         loading = false;
         Open(); Show_();
@@ -325,10 +515,11 @@ class Mapping : Form
         for (int i = 0; i < 18; i++) fields[i].Text = string.Join(", ", P.Binds[i].Replace("hat(0 ", "hat(").Split(new[] { ") " }, StringSplitOptions.RemoveEmptyEntries).Select(Nice).ToArray());
         foreach (var c in editors) c.Enabled = P.Device != -2;
         pak.Enabled = P.Device != -2;
-        deadText.Text = "Zona morta: " + P.Dead + "%";
-        sensText.Text = "Sensibilidade: " + P.Sens + "%";
-        info.Text = P.Device == -2 ? "Automático: escolha um controle ou o teclado para personalizar." : P.Device >= 0 && P.Pad.All(b => b == "") ? "Sem botões definidos: será usado o mapeamento automático."
-            : "Clique em um campo ou no desenho. + adiciona um segundo atalho.";
+        gbButton.Enabled = P.Device != -2 && P.Pak == 3;
+        deadText.Text = L.T("Zona morta: ") + (P.DeadX == P.DeadY ? P.DeadX + "%" : "X " + P.DeadX + "% / Y " + P.DeadY + "%");
+        sensText.Text = L.T("Sensibilidade: ") + P.Sens + "%";
+        info.Text = P.Device == -2 ? L.T("Automático: escolha um controle ou o teclado para personalizar.") : P.Device >= 0 && P.Pad.All(b => b == "") ? L.T("Sem botões definidos: será usado o mapeamento automático.")
+            : L.T("Clique em um campo ou no desenho. + adiciona um segundo atalho.");
         art.Invalidate();
     }
     static string Nice(string spec)
@@ -336,9 +527,9 @@ class Mapping : Form
         var p = spec.TrimEnd(')').Split('(');
         if (p.Length < 2) return "";
         if (p[0] == "key") return KeyName(p[1]);
-        if (p[0] == "button") return "Botão " + p[1];
-        if (p[0] == "axis") return "Eixo " + p[1];
-        return "Cruz " + p[1].Replace("0 ", "").Replace("Up", "cima").Replace("Down", "baixo").Replace("Left", "esq.").Replace("Right", "dir.");
+        if (p[0] == "button") return L.T("Botão ") + p[1];
+        if (p[0] == "axis") return L.T("Eixo ") + p[1];
+        return L.T("Cruz ") + p[1].Replace("0 ", "").Replace("Up", L.T("cima")).Replace("Down", L.T("baixo")).Replace("Left", L.T("esq.")).Replace("Right", L.T("dir."));
     }
     // desenho do controle; as posições dos botões seguem a lista Spots
     void Draw(Graphics g)
@@ -415,7 +606,7 @@ class Mapping : Form
         if (P.Device == -2 || P.Device >= 0 && joy == IntPtr.Zero) return;
         index = i; all = sequence; adding = add; armed = false; still = 0; rest = null;
         fields[i].Text = "...";
-        info.Text = P.Device >= 0 ? "Solte tudo no controle..." : "Pressione uma tecla (Esc cancela)";
+        info.Text = P.Device >= 0 ? L.T("Solte tudo no controle...") : L.T("Pressione uma tecla (Esc cancela)");
         art.Invalidate();
     }
     void Done(string value)
@@ -453,7 +644,7 @@ class Mapping : Form
             bool same = rest != null && now.Zip(rest, (x, y) => Math.Abs(x - y) < 3000).All(x => x);
             still = hit == null && same ? still + 1 : 0;
             rest = now;
-            if (still >= 15) { armed = true; info.Text = "Agora: aperte o botão ou mova o analógico (Esc cancela)"; }
+            if (still >= 15) { armed = true; info.Text = L.T("Agora: aperte o botão ou mova o analógico (Esc cancela)"); }
             return;
         }
         for (int a = 0; a < now.Length && hit == null; a++)
@@ -471,7 +662,7 @@ class Mapping : Form
         else if (P.Device == -1 && (msg.LParam.ToInt64() & 0x40000000) == 0)
         {
             int c = Code(k);
-            if (c == 0) info.Text = "Tecla reservada ou não suportada. Escolha outra.";
+            if (c == 0) info.Text = L.T("Tecla reservada ou não suportada. Escolha outra.");
             else Done("key(" + c + ")");
         }
         return true;
@@ -510,9 +701,9 @@ class Mapping : Form
         int.TryParse(code, out c);
         if (c >= 97 && c <= 122) return ((char)(c - 32)).ToString();
         if (c >= 256 && c <= 265) return "Num " + (c - 256);
-        var names = new Dictionary<int, string> { { 8, "Backspace" }, { 9, "Tab" }, { 13, "Enter" }, { 32, "Espaço" }, { 44, "Vírgula" }, { 45, "Hífen" }, { 46, "Ponto" },
-            { 273, "Seta cima" }, { 274, "Seta baixo" }, { 275, "Seta direita" }, { 276, "Seta esquerda" }, { 277, "Insert" }, { 278, "Home" }, { 279, "End" },
-            { 280, "Page Up" }, { 281, "Page Down" }, { 303, "Shift direito" }, { 304, "Shift esquerdo" }, { 305, "Ctrl direito" }, { 306, "Ctrl esquerdo" } };
+        var names = new Dictionary<int, string> { { 8, "Backspace" }, { 9, "Tab" }, { 13, "Enter" }, { 32, L.T("Espaço") }, { 44, L.T("Vírgula") }, { 45, L.T("Hífen") }, { 46, L.T("Ponto") },
+            { 273, L.T("Seta cima") }, { 274, L.T("Seta baixo") }, { 275, L.T("Seta direita") }, { 276, L.T("Seta esquerda") }, { 277, "Insert" }, { 278, "Home" }, { 279, "End" },
+            { 280, "Page Up" }, { 281, "Page Down" }, { 303, L.T("Shift direito") }, { 304, L.T("Shift esquerdo") }, { 305, L.T("Ctrl direito") }, { 306, L.T("Ctrl esquerdo") } };
         return names.ContainsKey(c) ? names[c] : "—";
     }
 }

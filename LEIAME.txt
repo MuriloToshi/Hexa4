@@ -1,45 +1,32 @@
 HEXA4 — NINTENDO 64 EMULATOR FRONTEND FOR WINDOWS
 
-IMPORTANT: Hexa4 is an emulator frontend only. It does NOT include or provide ROMs or games.
-Use only game copies you are legally entitled to use.
+IMPORTANT: Hexa4 is an emulator frontend only. It does NOT include or provide ROMs or games. Use only game copies you are legally entitled to use.
 
 GET STARTED
-1. Extract the entire ZIP archive into a folder.
+1. Extract the entire ZIP archive into one folder.
 2. Run Hexa4.exe.
 3. Choose English in the language selector.
-4. Add your own legally obtained N64 game files to the library.
+4. Add your own legally obtained Nintendo 64 game files to the library.
 
 Keep the complete folder together. The motor folder and supporting DLLs must remain beside Hexa4.exe.
 
-LIBRARY
-Search and filter your games by region, collection, and genre. Use the context menu to add or remove favorites, pin games, edit covers, or set a custom background. The game details page stores developer, year, genre, collection, and notes.
+GRAPHICS BACKENDS
+The default backend is Mupen64Plus + GLideN64 (OpenGL). The optional Vulkan backend uses an external RetroArch installation and a compatible Parallel-N64 Libretro core configured for ParaLLEl-RDP and ParaLLEl-RSP.
 
-AUTOMATIC ROM SCANNER
-Open File > Automatic scanner > Monitor ROM folder to select a folder. Hexa4 scans subfolders and watches for newly added ROM files. Use Scan now to run another scan, or disable monitoring from the same menu.
+To configure it:
+1. Install RetroArch for Windows x64 separately.
+2. Install a Parallel-N64 core build that supports the parallel graphics and RSP plugins.
+3. In Hexa4, open Options > Configure RetroArch / ParaLLEl-RDP.
+4. Select retroarch.exe and parallel_n64_libretro.dll.
+5. Choose RetroArch + ParaLLEl-RDP (Vulkan) globally or in an individual game's settings.
+
+Hexa4 checks whether vulkan-1.dll is available, but this does not guarantee GPU compatibility. RetroArch performs the final Vulkan device and core initialization. Check dados\registro.txt if startup fails. Hexa4 does not install or redistribute RetroArch, Libretro cores, firmware, or games.
+
+SAVES
+Mupen64Plus and Libretro use different save-state formats. Libretro SRAM and states are stored separately per game under dados\libretro\games. They are not interchangeable with Mupen64Plus slots. During Libretro sessions, F5 saves a state, F7 loads a state, P pauses, F12 captures a screenshot, and Shift+Tab opens the Hexa4 overlay. Configure Libretro controller mappings in RetroArch.
 
 IN-GAME OVERLAY
-Press Shift+Tab during gameplay to open the quick overlay above the game. Use it for save states, slots, screenshots, and game actions. Press Shift+Tab or Esc to close it and return to the game.
-
-DEFAULT SHORTCUTS
-Shift+Tab: open/close quick overlay
-F5: save state
-F7: load state
-F12: screenshot
-Alt+Enter: toggle fullscreen
-Hold Esc: safely save and quit
-
-Save/load function keys can be customized in Emulation > Save hotkeys. The overlay and screenshot shortcuts are reserved.
-
-SAVES AND CAPTURES
-Save states and backups are managed from the Emulation menu. The screenshot gallery is available from the same menu. Your personal data, saves, covers, and settings are stored in the dados folder. Keep that folder when updating Hexa4.
-
-GRAPHICS
-The bundled graphics path is Mupen64Plus + GLideN64/OpenGL. Advanced GLideN64 settings include internal framebuffer scaling, MSAA/FXAA, anisotropic filtering, texture filtering, 2D alignment, and HD texture-pack paths.
-ParaLLEl-RDP/RSP with Vulkan is not included; it requires a compatible Libretro/RetroArch core and Vulkan integration.
-
-TROUBLESHOOTING
-If a game opens to a black screen or fails to start, try selecting glide64mk2 in Options > Graphics > Video.
-If Windows displays a SmartScreen warning, note that the application is unsigned. Only run software from a source you trust.
+Press Shift+Tab during gameplay to open the Hexa4 quick overlay above the game. Press Shift+Tab or Esc to close it and return to the game.
 
 UPDATING WITHOUT LOSING DATA
 1. Close Hexa4.
@@ -47,10 +34,29 @@ UPDATING WITHOUT LOSING DATA
 3. Extract the new package and replace application files.
 4. Do not delete the dados folder.
 
+BUILD FROM SOURCE
+Install the .NET Framework 4 developer tools, then run compilar.bat from the repository root.
+
 ENGINE AND LICENSES
-Emulation: Mupen64Plus 2.6.0 (GPL).
-Default video plugin: GLideN64 (GPL).
-Component license texts are in motor/doc.
-Hexa4 application source is licensed under GPL-2.0-or-later (LICENSE).
+Mupen64Plus and GLideN64 are included with their license texts in motor/doc. RetroArch and Parallel-N64 are optional external dependencies and are not included. Hexa4 application source is licensed under GPL-2.0-or-later (LICENSE).
 
 Hexa4 is an independent project, not affiliated with or endorsed by Nintendo.
+
+ADVANCED EMULATION TOOLS
+
+NETPLAY
+Netplay uses the external RetroArch + Parallel-N64 core. It supports direct-IP hosting or joining, nickname, UDP port, and optional password. All players must use the exact same ROM content (matching CRC) and compatible RetroArch/core versions. The host must allow the chosen UDP port through the firewall/router. There is no matchmaking, relay, or public lobby. Netplay is not available in the standalone Mupen64Plus backend.
+
+GAMESHARK CHEATS
+For Mupen64Plus, open Emulation > Cheats to search the per-game database, enable or disable entries, or add custom GameShark code pairs. Each custom line must contain eight hexadecimal digits, a space, and four hexadecimal digits (example: 80000000 0001). For Libretro games, open RetroArch with F1 and use Quick Menu > Cheats. Mupen codes are not automatically converted to Libretro formats.
+
+CONTROLLER DEADZONE
+Open Options > Controls > Deadzone advanced to adjust X and Y independently for each player. The range is 0–80%, the default is 12%, and the live preview reads the selected connected controller. Existing controller profiles with a single deadzone value remain supported and apply that value to both axes.
+
+RUNTIME MONITOR / DEBUGGER LIMITATION
+Emulation > Debugger / runtime monitor displays process CPU usage, memory, session time, and recent log output. Its buttons can send pause, save-state, and load-state commands to the game window. The bundled Mupen64Plus core does not include working low-level debugger support; CPU breakpoints, instruction stepping, register inspection, and RAM editing require a separately built debug-enabled Mupen64Plus core and are not available in this package.
+
+NINTENDO 64DD
+Emulation > Nintendo 64DD asks for a 64DD IPL image and disk image and launches them with the selected base/cartridge ROM through Mupen64Plus. A writable working copy is created under dados/64dd by default so the original disk image is preserved. Compatibility is partial and depends on the game, IPL, disk dump, and Mupen64Plus build. 64DD is not available through the Parallel-N64/Vulkan backend. Use only firmware and game images you are legally entitled to use.
+
+See docs/advanced-emulation.md for the detailed backend requirements and limitations.
